@@ -47,6 +47,23 @@ describe('règles de la tontine', () => {
     expect(sms.length).toBeLessThan(200);
   });
 
+  it("relevé : pas en retard le jour même du tour, ni pendant le délai de grâce", () => {
+    const e = T.etatGroupe(groupeDemo());
+    expect(T.releveMembre(e, 'a', '2027-01-31')!.toursEnRetard).toEqual([]);
+    expect(T.releveMembre(e, 'a', '2027-02-01')!.toursEnRetard).toEqual([1]);
+    const avecGrace = T.etatGroupe([...groupeDemo(),
+      { id: 'ev_r', date: '2027-01-01T00:00:00Z', type: 'reglement_fixe', delaiGraceJours: 3, penalite: 0, texte: '' } as T.Evenement]);
+    expect(T.releveMembre(avecGrace, 'a', '2027-02-03')!.toursEnRetard).toEqual([]);
+    expect(T.releveMembre(avecGrace, 'a', '2027-02-04')!.toursEnRetard).toEqual([1]);
+  });
+
+  it('numéro de téléphone lisible', () => {
+    expect(T.telAffiche('70112233')).toBe('70 11 22 33');
+    expect(T.telAffiche('70 11-22.33')).toBe('70 11 22 33');
+    expect(T.telAffiche('22670112233')).toBe('+226 70 11 22 33');
+    expect(T.telAffiche('+33612345678')).toBe('+33612345678');
+  });
+
   it('contrôles de saisie', () => {
     const e = T.etatGroupe([...groupeDemo(), cot('c1', 'a', 1, 'orange', 'OM123')]);
     expect(T.verifierCotisation(e, { membreId: 'b', tour: 1, montant: 5000, mode: 'orange', ref: '' }))

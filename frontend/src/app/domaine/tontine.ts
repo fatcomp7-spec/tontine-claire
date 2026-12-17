@@ -248,12 +248,23 @@ export function releveMembre(etat: Etat, membreId: string, jour = aujourdhui()):
     membre,
     totalVerse: siennes.reduce((s, c) => s + c.montant, 0),
     attendu: toursEchus.length * etat.groupe.montant,
-    toursEnRetard: toursEchus.filter((n) => !toursPayes.has(n)),
+    // Même règle que retardsMembre : en retard seulement après la date du tour + le délai de grâce.
+    toursEnRetard: cal.filter((t) => ajouterJours(t.date, etat.reglement.delaiGraceJours) < jour && !toursPayes.has(t.numero))
+      .map((t) => t.numero),
     sonTour,
     recu: sonTour?.versement ?? null,
     cotisations: siennes,
     annulees: etat.cotisations.filter((c) => c.membreId === membreId && c.annulee),
   };
+}
+
+/** Numéro lisible : « 70112233 » devient « 70 11 22 33 ». Avec l'indicatif 226 : « +226 70 11 22 33 ». Les autres formats restent tels quels. */
+export function telAffiche(tel: string): string {
+  const c = tel.replace(/\D/g, '');
+  const paires = (n: string) => n.replace(/(\d{2})(?=\d)/g, '$1 ');
+  if (c.length === 8) return paires(c);
+  if (c.length === 11 && c.startsWith('226')) return '+226 ' + paires(c.slice(3)); // indicatif du Burkina Faso
+  return tel;
 }
 
 export function fcfa(n: number): string {
