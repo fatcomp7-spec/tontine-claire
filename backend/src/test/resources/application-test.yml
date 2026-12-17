@@ -1,0 +1,4 @@
+spring.datasource:
+  url: ${DB_URL:jdbc:postgresql://localhost:5432/tontine_test}
+  username: ${DB_USER:tontine}
+  password: ${DB_PASSWORD:tontine}

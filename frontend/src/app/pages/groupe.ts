@@ -1,0 +1,83 @@
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { FREQUENCES, dateFr, fcfa, tourEnCours } from '../domaine/tontine';
+import { messageErreur } from '../services/api.service';
+import { GroupesService } from '../services/groupes.service';
+
+@Component({
+  selector: 'app-groupe',
+  imports: [RouterLink],
+  template: `
+    <a class="retour" routerLink="/">← Mes tontines</a>
+    @if (etat().groupe; as g) {
+      <h1>{{ g.nom }}</h1>
+      @if (tour(); as t) {
+        <div class="carte">
+          <div class="discret">Tour n°{{ t.numero }} sur {{ etat().membres.length }} · {{ dateFr(t.date) }}</div>
+          <div>Bénéficiaire : <strong>{{ t.beneficiaire.nom }}</strong></div>
+          <div class="gros">{{ fcfa(t.collecte) }} <span class="discret">/ {{ fcfa(t.pot) }}</span></div>
+          <div class="barre"><div [style.width.%]="pourcent()"></div></div>
+          @if (t.versement) {
+            <div class="ok">✅ Versé à {{ t.beneficiaire.nom }} le {{ dateFr(t.versement.date) }}</div>
+          } @else if (t.manquants.length) {
+            <div class="ko">Manque : {{ manquants() }}</div>
+          } @else {
+            <div class="ok">Tout le monde a cotisé ✅</div>
+          }
+        </div>
+      } @else {
+        <div class="carte">Ajoutez les membres pour créer le calendrier des tours.</div>
+      }
+      <div class="grille">
+        <a class="bouton" [routerLink]="['/g', gid(), 'cotiser']"><span>💰</span>Cotisation</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'membres']"><span>👥</span>Membres</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'tours']"><span>📅</span>Tours</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'journal']"><span>📖</span>Historique</a>
+      </div>
+      <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }}</p>
+
+      @if (connecte()) {
+        <p [class]="attente() ? 'discret ko' : 'discret ok'">
+          {{ attente() ? '⏳ ' + attente() + " action(s) en attente d'envoi" : '☁️ Tout est sauvegardé en ligne' }}</p>
+        @if (service.derniereErreur(); as err) { <div class="erreurs">{{ err }}</div> }
+        <button class="secondaire" (click)="partager()">🔗 Partager le lien de consultation</button>
+        <p class="discret">Avec ce lien, chaque membre voit les comptes et l'historique sur son téléphone, sans pouvoir rien modifier.</p>
+        <button class="lien-discret" (click)="renouveler()">Le lien a trop circulé ? Créer un nouveau lien</button>
+        @if (erreur()) { <div class="erreurs">{{ erreur() }}</div> }
+      } @else {
+        <p class="discret">Les données restent sur ce téléphone. <a routerLink="/compte">Créer un compte</a> pour les sauvegarder en ligne et les partager.</p>
+      }
+    }
+  `,
+})
+export class GroupePage {
+  service = inject(GroupesService);
+  gid = input.required<string>();
+  dateFr = dateFr; fcfa = fcfa;
+  erreur = signal<string | null>(null);
+
+  etat = computed(() => (this.service.version(), this.service.etat(this.gid())));
+  tour = computed(() => tourEnCours(this.etat()));
+  pourcent = computed(() => { const t = this.tour(); return t && t.pot ? Math.min(100, Math.round((t.collecte / t.pot) * 100)) : 0; });
+  manquants = computed(() => this.tour()?.manquants.map((m) => m.nom).join(', '));
+  frequence = computed(() => FREQUENCES[this.etat().groupe!.frequence].label.toLowerCase());
+  connecte = computed(() => (this.service.version(), !!this.service.session()));
+  attente = computed(() => (this.service.version(), this.service.enAttente(this.gid())));
+
+  ngOnInit() { void this.service.synchroniser(this.gid()); }
+
+  async partager() {
+    this.erreur.set(null);
+    try {
+      const lien = await this.service.lienConsultation(this.gid());
+      const texte = `${this.etat().groupe!.nom} : voici les comptes de notre tontine, visibles par tous. ${lien}`;
+      location.href = `https://wa.me/?text=${encodeURIComponent(texte)}`;
+    } catch (e) { this.erreur.set(messageErreur(e)); }
+  }
+
+  async renouveler() {
+    if (!confirm("L'ancien lien ne marchera plus. Continuer ?")) return;
+    try { await this.service.lienConsultation(this.gid(), true); alert('Nouveau lien créé. Partagez-le à nouveau.'); }
+    catch (e) { this.erreur.set(messageErreur(e)); }
+  }
+}

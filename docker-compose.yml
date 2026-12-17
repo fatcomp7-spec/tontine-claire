@@ -1,0 +1,26 @@
+# Lancer tout en local : docker compose up --build  puis ouvrir http://localhost:8080
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tontine
+      POSTGRES_USER: tontine
+      POSTGRES_PASSWORD: tontine
+    ports: ["5432:5432"]
+    volumes: [donnees:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tontine"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/tontine
+      DB_USER: tontine
+      DB_PASSWORD: tontine
+      JWT_SECRET: changer-ce-secret-en-production-0123456789abcdef
+    ports: ["8080:8080"]
+volumes:
+  donnees:
