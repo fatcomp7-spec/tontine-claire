@@ -1,0 +1,120 @@
+---
+name: run-tontine-claire
+description: Start, run, test and drive Tontine Claire (Angular PWA + Spring Boot API + PostgreSQL) on this Windows machine. Use when asked to launch/start the app ("lance mon app"), run the frontend or backend tests, take screenshots of the UI, or check that a change works in the real running app.
+---
+
+Tontine Claire = Angular 22 PWA (`frontend/`, port 4200) + Spring Boot 4 API (`backend/`, port 8080) + PostgreSQL 16.
+Agent path: DB in a Docker container, API via `mvn spring-boot:run`, front via `npm start`, then drive the UI with
+`.claude/skills/run-tontine-claire/driver.mjs` (Playwright, headless Chromium) which screenshots a full user flow.
+
+All paths are relative to the repo root. Commands are Git Bash (the Bash tool), verified on Windows 11.
+
+## Prerequisites (already on this machine)
+
+- Docker Desktop (`C:\Program Files\Docker\Docker\Docker Desktop.exe`), often **not running** — start it first.
+- JDK 27 at `C:\Program Files\Java\jdk-27`. The default `java` on PATH is **17**, too old (pom wants 21).
+- Maven 3.10, Node 24.
+
+Start Docker Desktop and wait for the engine (PowerShell tool):
+
+```powershell
+Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"; $i=0; while ($i -lt 40) { docker info --format '{{.ServerVersion}}' 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 3; $i++ }
+```
+
+## Setup (once)
+
+Database on port **5433** (5432 is taken by the user's own PostgreSQL 18, which refuses user `tontine`):
+
+```bash
+docker run -d --name tontine-db -e POSTGRES_DB=tontine -e POSTGRES_USER=tontine -e POSTGRES_PASSWORD=tontine -p 5433:5432 postgres:16-alpine
+for i in $(seq 30); do docker exec tontine-db pg_isready -U tontine && break; sleep 2; done
+docker exec tontine-db createdb -U tontine tontine_test   # only for backend tests
+```
+
+If the container already exists but is stopped: `docker start tontine-db`.
+
+Front deps and driver deps:
+
+```bash
+(cd frontend && npm install)
+mkdir -p .claude/skills/run-tontine-claire/logs
+(cd .claude/skills/run-tontine-claire && npm install && npx playwright install --only-shell chromium)
+```
+
+## Run (agent path)
+
+Launch both servers with `run_in_background: true` (each its own Bash call), logs to `.claude/skills/run-tontine-claire/logs/`:
+
+```bash
+cd backend; export JAVA_HOME="/c/Program Files/Java/jdk-27"; export PATH="$JAVA_HOME/bin:$PATH"; DB_URL=jdbc:postgresql://localhost:5433/tontine SUPER_ADMIN_TELEPHONE=70000001 mvn -q spring-boot:run > ../.claude/skills/run-tontine-claire/logs/backend.log 2>&1
+```
+
+```bash
+cd frontend; npm start > ../.claude/skills/run-tontine-claire/logs/frontend.log 2>&1
+```
+
+Wait until ready (API ~30 s, Angular build ~30 s):
+
+```bash
+for i in $(seq 60); do curl -s localhost:8080/actuator/health && break; sleep 3; done
+for i in $(seq 60); do curl -s -o /dev/null -w "%{http_code}\n" localhost:4200 | grep -q 200 && break; sleep 3; done
+```
+
+Drive it:
+
+```bash
+cd .claude/skills/run-tontine-claire && node driver.mjs
+```
+
+The driver creates a treasurer account (random phone `7xxxxxxx`, PIN `2468`), creates a tontine at 5 000 F,
+adds 2 members, opens the group page, then checks via `GET /api/groupes/{id}/evenements` that the 3 events
+reached the server. Prints `OK` / exit 0, or `FAIL <reason>` / exit 1 plus `zz-echec.png`.
+
+Screenshots (390×844, phone-sized): `01-accueil.png`, `02-membres.png`, `03-groupe.png` in `.claude/skills/run-tontine-claire/shots/` (2nd arg overrides; 1st arg = base URL). **Look at them.**
+To cover another page, copy a block in `driver.mjs` — every page is reachable from the group page buttons
+(Cotisation, Membres, Tours, Historique, Retards, Caisse et prêts, Règlement).
+
+**Stop.** Stopping the background Bash task (TaskStop) does **not** kill `java`/`node` on Windows: the ports stay held.
+Kill by port (PowerShell tool; it reports exit 1 but works, the final count is 0):
+
+```powershell
+Get-NetTCPConnection -LocalPort 8080,4200 -State Listen | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }; Start-Sleep 2; Get-NetTCPConnection -LocalPort 8080,4200 -State Listen -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
+```
+
+## Run (human path)
+
+Same two servers, then open http://localhost:4200. Super admin phone is `70000001` (env `SUPER_ADMIN_TELEPHONE`).
+`docker compose up --build` (README) does **not** work while the local PostgreSQL holds port 5432.
+
+## Test
+
+```bash
+cd frontend && npx ng test --watch=false        # 2 files, 16 tests pass
+```
+
+```bash
+cd backend; export JAVA_HOME="/c/Program Files/Java/jdk-27"; export PATH="$JAVA_HOME/bin:$PATH"; DB_URL=jdbc:postgresql://localhost:5433/tontine_test mvn -q test
+grep -h "Tests run" target/surefire-reports/*.txt  # AdminTest 6 + ApiTest 6, ~1 min
+```
+
+`mvn -q test` prints nothing on success; read the surefire reports.
+
+## Gotchas
+
+- **Hash routing** (`withHashLocation`): deep links are `http://localhost:4200/#/g/<id>`. `page.goto(base + '/g/<id>')`
+  or `/compte` silently lands on the home page — use `/#/...` or click the links.
+- **Local-first app**: tontines live in `localStorage` (`tc:*` keys) and are pushed to the API by a background outbox.
+  The session (JWT in `.jeton`) is in `localStorage['tc:session']`. Poll the API, don't assume an immediate write.
+- **One account per phone**: the API refuses a number already registered, hence the random phone in the driver.
+  Each driver run leaves a user + tontine in the `tontine` DB; `docker rm -f tontine-db` resets everything.
+- **`confirm()`/`alert()`** are used (logout, import errors): the driver auto-accepts dialogs.
+- **Playwright version vs browsers**: the driver installs the latest `playwright`, which needs its own
+  headless shell (`chromium_headless_shell-1259` for 1.66). The older browsers in `ms-playwright` don't match.
+
+## Troubleshooting
+
+- `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`: Docker Desktop not running. Start it (Prerequisites).
+- `psql: ... authentification par mot de passe échouée pour l'utilisateur « tontine »` on 5432: that's the user's own PostgreSQL, not the app's. Use the container on 5433.
+- `browserType.launch: Executable doesn't exist at ...chromium_headless_shell-XXXX...`: run `npx playwright install --only-shell chromium` in the skill dir.
+- `npm install` warns `install-scripts ... esbuild / lmdb / msgpackr-extract`: harmless, the dev server and tests run anyway.
+- `ng test` prints a Node stack trace (`loadESMFromCJS ...`) after the summary: harmless, the summary says 16 passed.
