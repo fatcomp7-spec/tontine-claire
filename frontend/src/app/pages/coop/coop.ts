@@ -1,20 +1,22 @@
 import { Component, Directive, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { MODES, Mode, Qualite, dateFr, fcfa, kg, libelle, nouvelId } from '../../domaine/tontine';
+import { MODES, Mode, Qualite, dateFr, fcfa, kg, libelle, nouvelId, telAffiche } from '../../domaine/tontine';
 import {
   QUALITES, comptes, compteProducteur, etatCooperative, resumeCoop, texteBon, texteReleveProducteur, totauxParProduit,
   verifierCollecte, verifierPaiement,
 } from '../../domaine/cooperative';
 import { messageErreur } from '../../services/api.service';
+import { AvisService } from '../../services/avis.service';
 import { GroupesService } from '../../services/groupes.service';
 
 /** Base commune : l'état de la coopérative, recalculé à chaque écriture. */
 @Directive()
 abstract class PageCoop {
   protected service = inject(GroupesService);
+  protected avis = inject(AvisService);
   gid = input.required<string>();
-  fcfa = fcfa; kg = kg; dateFr = dateFr; modes = MODES; listeModes = Object.entries(MODES);
+  fcfa = fcfa; kg = kg; dateFr = dateFr; telAffiche = telAffiche; modes = MODES; listeModes = Object.entries(MODES);
   qualites = Object.entries(QUALITES) as [Qualite, string][];
   e = computed(() => (this.service.version(), etatCooperative(this.service.journal(this.gid()))!));
   tel = (t: string) => t.replace(/\D/g, '');
@@ -27,19 +29,19 @@ abstract class PageCoop {
   template: `
     <a class="retour" routerLink="/">← Mes groupes</a>
     @if (e(); as e) {
-      <h1>🌾 {{ e.nom }}</h1>
-      <div class="carte">
+      <h1><span aria-hidden="true">🌾</span> {{ e.nom }}</h1>
+      <div class="carte vedette">
         <div class="discret">Collecté depuis le début</div>
         <div class="gros">{{ kg(r().kg) }}</div>
         <div>Valeur : <strong>{{ fcfa(r().du) }}</strong> · payé aux producteurs : {{ fcfa(r().paye) }}</div>
-        @if (r().reste > 0) { <div class="ko">Reste à payer : {{ fcfa(r().reste) }} ({{ r().producteursAPayer }} producteur(s))</div> }
+        @if (r().reste > 0) { <div class="ko">Reste à payer : {{ fcfa(r().reste) }} ({{ r().producteursAPayer }} {{ r().producteursAPayer > 1 ? 'producteurs' : 'producteur' }})</div> }
         @else { <div class="ok">✅ Tous les producteurs sont payés</div> }
       </div>
       <div class="grille">
-        <a class="bouton" [routerLink]="['/c', gid(), 'collecte']"><span>⚖️</span>Pesée / collecte</a>
-        <a class="bouton" [routerLink]="['/c', gid(), 'producteurs']"><span>👩‍🌾</span>Producteurs</a>
-        <a class="bouton" [routerLink]="['/c', gid(), 'prix']"><span>🏷️</span>Prix au kg</a>
-        <a class="bouton" [routerLink]="['/c', gid(), 'journal']"><span>📖</span>Historique</a>
+        <a class="bouton c-cotisation" [routerLink]="['/c', gid(), 'collecte']"><span aria-hidden="true">⚖️</span>Nouvelle pesée</a>
+        <a class="bouton c-membres" [routerLink]="['/c', gid(), 'producteurs']"><span aria-hidden="true">👩‍🌾</span>Producteurs</a>
+        <a class="bouton c-tours" [routerLink]="['/c', gid(), 'prix']"><span aria-hidden="true">🏷️</span>Prix au kg</a>
+        <a class="bouton c-historique" [routerLink]="['/c', gid(), 'journal']"><span aria-hidden="true">📖</span>Historique</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
       <h2>Par produit</h2>
@@ -53,7 +55,7 @@ abstract class PageCoop {
         <p [class]="attente() ? 'discret ko' : 'discret ok'">{{ attente() ? '⏳ ' + attente() + " action(s) en attente d'envoi" : '☁️ Tout est sauvegardé en ligne' }}</p>
         <button class="secondaire" (click)="partager()">🔗 Partager le lien de consultation</button>
         <p class="discret">Chaque producteur voit les pesées et les paiements, sans rien pouvoir modifier.</p>
-        @if (erreur()) { <div class="erreurs">{{ erreur() }}</div> }
+        @if (erreur()) { <div class="erreurs" role="alert">{{ erreur() }}</div> }
       }
     }
   `,
@@ -78,23 +80,21 @@ export class CoopTableau extends PageCoop {
   imports: [FormsModule, RouterLink],
   template: `
     <a class="retour" [routerLink]="['/c', gid()]">← Retour</a>
-    <h1>⚖️ Pesée</h1>
+    <h1><span aria-hidden="true">⚖️</span> Pesée</h1>
     @if (!e().producteurs.length) {
       <p>Ajoutez d'abord les producteurs. <a [routerLink]="['/c', gid(), 'producteurs']">Producteurs</a></p>
     } @else {
       <form class="carte" (ngSubmit)="enregistrer()">
         <label for="prod">Producteur</label>
         <select id="prod" name="prod" [(ngModel)]="producteurId">@for (p of e().producteurs; track p.id) { <option [value]="p.id">{{ p.nom }}{{ p.village ? ' (' + p.village + ')' : '' }}</option> }</select>
-        <label>Produit</label>
-        <div class="choix">@for (p of e().produits; track p) { <label><input type="radio" name="produit" [value]="p" [(ngModel)]="produit" (ngModelChange)="majPrix()"> {{ p }}</label> }</div>
-        <label>Qualité</label>
-        <div class="choix">@for (q of qualites; track q[0]) { <label><input type="radio" name="qualite" [value]="q[0]" [(ngModel)]="qualite" (ngModelChange)="majPrix()"> {{ q[1] }}</label> }</div>
+        <fieldset><legend>Produit</legend><div class="choix">@for (p of e().produits; track p) { <label><input type="radio" name="produit" [value]="p" [(ngModel)]="produit" (ngModelChange)="majPrix()"> {{ p }}</label> }</div></fieldset>
+        <fieldset><legend>Qualité</legend><div class="choix">@for (q of qualites; track q[0]) { <label><input type="radio" name="qualite" [value]="q[0]" [(ngModel)]="qualite" (ngModelChange)="majPrix()"> {{ q[1] }}</label> }</div></fieldset>
         <label for="poids">Poids (kg)</label>
         <input id="poids" name="poids" type="number" inputmode="decimal" step="0.1" min="0" [(ngModel)]="poids">
         <label for="prix">Prix au kg (F CFA)</label>
         <input id="prix" name="prix" type="number" inputmode="numeric" [(ngModel)]="prixKg">
         @if (poids > 0 && prixKg > 0) { <div class="carte-info">{{ kg(poids) }} × {{ fcfa(prixKg) }} = <strong>{{ fcfa(poids * prixKg) }}</strong></div> }
-        @if (erreurs().length) { <div class="erreurs">@for (x of erreurs(); track x) { <div>{{ x }}</div> }</div> }
+        @if (erreurs().length) { <div class="erreurs" role="alert">@for (x of erreurs(); track x) { <div>{{ x }}</div> }</div> }
         <button type="submit">✅ Enregistrer la pesée</button>
       </form>
     }
@@ -173,7 +173,8 @@ export class CoopProducteurs extends PageCoop {
   nom = ''; village = ''; telephone = '';
   ajouter() {
     this.service.ajouter(this.gid(), { type: 'membre_ajoute', membreId: nouvelId('m'), nom: this.nom.trim(), tel: this.telephone.trim(), village: this.village.trim() });
-    this.nom = ''; this.telephone = '';
+    this.avis.montrer(`Producteur ajouté : ${this.nom.trim()}`);
+    this.nom = ''; this.telephone = ''; // le village reste : on enregistre souvent tout un village à la suite
   }
 }
 
@@ -185,7 +186,7 @@ export class CoopProducteurs extends PageCoop {
     @if (c(); as c) {
       <h1>{{ c.producteur.nom }}</h1>
       <div class="carte">
-        <div class="discret">{{ c.producteur.village }}{{ c.producteur.tel ? ' · ' + c.producteur.tel : '' }}</div>
+        <div class="discret">{{ c.producteur.village }}{{ c.producteur.tel ? ' · ' + telAffiche(c.producteur.tel) : '' }}</div>
         <div>Livré : <strong>{{ kg(c.kg) }}</strong> pour {{ fcfa(c.du) }}</div>
         <div>Payé : {{ fcfa(c.paye) }}</div>
         <div class="gros" [class.ko]="c.reste > 0">{{ c.reste > 0 ? 'Reste ' + fcfa(c.reste) : '✅ Tout est payé' }}</div>
@@ -194,9 +195,9 @@ export class CoopProducteurs extends PageCoop {
         <form class="carte" (ngSubmit)="payer()">
           <h2 class="sans-marge">Payer le producteur</h2>
           <label for="m">Montant (F CFA)</label><input id="m" name="m" type="number" inputmode="numeric" [(ngModel)]="montant">
-          <div class="choix">@for (m of listeModes; track m[0]) { <label><input type="radio" name="mode" [value]="m[0]" [(ngModel)]="mode"> {{ m[1] }}</label> }</div>
+          <fieldset><legend>Comment ?</legend><div class="choix">@for (m of listeModes; track m[0]) { <label><input type="radio" name="mode" [value]="m[0]" [(ngModel)]="mode"> {{ m[1] }}</label> }</div></fieldset>
           @if (mode !== 'especes') { <label for="ref">Référence de la transaction</label><input id="ref" name="ref" [(ngModel)]="ref"> }
-          @if (erreurs().length) { <div class="erreurs">@for (x of erreurs(); track x) { <div>{{ x }}</div> }</div> }
+          @if (erreurs().length) { <div class="erreurs" role="alert">@for (x of erreurs(); track x) { <div>{{ x }}</div> }</div> }
           <button type="submit">💵 Enregistrer le paiement</button>
         </form>
       }
@@ -230,6 +231,7 @@ export class CoopProducteur extends PageCoop {
     this.erreurs.set(pb);
     if (pb.length) return;
     this.service.ajouter(this.gid(), { type: 'paiement_producteur', paiementId: nouvelId('pp'), producteurId: this.pid(), montant: Number(this.montant), mode: this.mode, ref });
+    this.avis.montrer(`Paiement de ${fcfa(Number(this.montant))} enregistré`);
     this.montant = this.c()?.reste ?? 0; this.ref = '';
   }
 }
@@ -239,14 +241,14 @@ export class CoopProducteur extends PageCoop {
   imports: [FormsModule, RouterLink],
   template: `
     <a class="retour" [routerLink]="['/c', gid()]">← Retour</a>
-    <h1>🏷️ Prix au kg</h1>
+    <h1><span aria-hidden="true">🏷️</span> Prix au kg</h1>
     <p class="discret">Prix proposés automatiquement à la pesée. Chaque changement reste dans l'historique, visible des producteurs.</p>
-    @for (p of e().produits; track p) {
+    @for (p of e().produits; track p; let i = $index) {
       <div class="carte">
         <div class="titre-carte">{{ p }}</div>
         @for (q of qualites; track q[0]) {
-          <label [for]="p + q[0]">{{ q[1] }} : actuellement {{ e().prix[p]?.[q[0]] ? fcfa(e().prix[p]![q[0]]!) : 'non fixé' }}</label>
-          <input [id]="p + q[0]" type="number" inputmode="numeric" min="0" [name]="p + q[0]" [(ngModel)]="saisie[p + q[0]]">
+          <label [for]="'prix-' + i + '-' + q[0]">{{ q[1] }} : actuellement {{ e().prix[p]?.[q[0]] ? fcfa(e().prix[p]![q[0]]!) : 'non fixé' }}</label>
+          <input [id]="'prix-' + i + '-' + q[0]" type="number" inputmode="numeric" min="0" [name]="p + q[0]" [(ngModel)]="saisie[p + q[0]]">
         }
       </div>
     }
@@ -258,10 +260,12 @@ export class CoopPrix extends PageCoop {
   saisie: Record<string, number | null> = {};
   ngOnInit() { for (const p of this.e().produits) for (const [q] of this.qualites) this.saisie[p + q] = this.e().prix[p]?.[q] ?? null; }
   enregistrer() {
+    let n = 0;
     for (const p of this.e().produits) for (const [q] of this.qualites) {
       const v = Number(this.saisie[p + q]);
-      if (v > 0 && v !== this.e().prix[p]?.[q]) this.service.ajouter(this.gid(), { type: 'prix_fixe', produit: p, qualite: q, prixKg: v });
+      if (v > 0 && v !== this.e().prix[p]?.[q]) { this.service.ajouter(this.gid(), { type: 'prix_fixe', produit: p, qualite: q, prixKg: v }); n++; }
     }
+    this.avis.montrer(n ? `${n} ${n > 1 ? 'prix enregistrés' : 'prix enregistré'}` : 'Aucun prix modifié');
     this.router.navigate(['/c', this.gid()]);
   }
 }
@@ -304,5 +308,6 @@ export class CoopJournal extends PageCoop {
   annuler(collecteId: string) {
     this.service.ajouter(this.gid(), { type: 'collecte_annulee', collecteId, motif: this.motif.trim() });
     this.annulation.set(null);
+    this.avis.montrer("Pesée annulée. L'annulation reste visible.");
   }
 }

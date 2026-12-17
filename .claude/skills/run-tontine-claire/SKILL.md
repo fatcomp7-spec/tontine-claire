@@ -71,6 +71,15 @@ adds 2 members, opens the group page, checks via `GET /api/groupes/{id}/evenemen
 reached the server, then records a cash cotisation and visits every treasurer page. Prints `OK` / exit 0, or `FAIL <reason>` / exit 1 plus `zz-echec.png`.
 
 Screenshots (390×844, phone-sized), one per page: `01-accueil` … `12-accueil-avec-tontine` (cotisation, reçu, tours, historique, retards, caisse, règlement, relevé) in `.claude/skills/run-tontine-claire/shots/` (2nd arg overrides; 1st arg = base URL). **Look at them.**
+Cooperative module (routes `/#/c/<id>/...` and `/#/rapport/<id>`), same servers:
+
+```bash
+cd .claude/skills/run-tontine-claire && node coop.mjs
+```
+
+Creates a cooperative (Sésame, Karité), 2 producers, prices, a weighing, a payment, then screenshots
+`c01-nouvelle-coop` … `c10-accueil` (incl. the partner report) and checks the 7 events reached the API.
+
 To cover another page, copy a block in `driver.mjs` — every page is reachable from the group page buttons
 (Cotisation, Membres, Tours, Historique, Retards, Caisse et prêts, Règlement).
 

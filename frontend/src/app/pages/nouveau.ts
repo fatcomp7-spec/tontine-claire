@@ -11,10 +11,11 @@ import { GroupesService } from '../services/groupes.service';
   template: `
     <a class="retour" routerLink="/">← Retour</a>
     <h1>Nouveau groupe</h1>
+    <fieldset class="type-groupe"><legend>Quel type de groupe ?</legend>
     <div class="choix">
-      <label><input type="radio" name="genre" value="tontine" [(ngModel)]="genre"> 🤝 Tontine</label>
-      <label><input type="radio" name="genre" value="cooperative" [(ngModel)]="genre"> 🌾 Coopérative agricole</label>
-    </div>
+      <label><input type="radio" name="genre" value="tontine" [(ngModel)]="genre"> <span aria-hidden="true">🤝</span> Tontine</label>
+      <label><input type="radio" name="genre" value="cooperative" [(ngModel)]="genre"> <span aria-hidden="true">🌾</span> Coopérative agricole</label>
+    </div></fieldset>
     @if (genre === 'cooperative') {
       <form class="carte" (ngSubmit)="creerCoop()">
         <label for="cnom">Nom de la coopérative</label>
@@ -53,6 +54,7 @@ export class Nouveau {
   listeProduits() { return [...new Set(this.produits.split(',').map((p) => p.trim()).filter(Boolean))]; }
   creerCoop() {
     const gid = this.service.creerCooperative(this.nom.trim(), this.listeProduits());
+    this.avis.montrer('Coopérative créée. Ajoutez maintenant les producteurs.');
     this.router.navigate(['/c', gid, 'producteurs']);
   }
   nom = ''; montant: number | null = null; frequence: Frequence = 'mensuel'; debut = aujourdhui();

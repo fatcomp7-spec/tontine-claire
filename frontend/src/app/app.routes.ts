@@ -9,8 +9,6 @@ import { Reglement } from './pages/reglement';
 import { Retards } from './pages/retards';
 import { Caisse } from './pages/caisse';
 import { Recu } from './pages/recu';
-import { Rapport } from './pages/rapport';
-import { CoopBon, CoopCollecte, CoopJournal, CoopPrix, CoopProducteur, CoopProducteurs, CoopTableau } from './pages/coop/coop';
 import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
 
@@ -46,5 +44,14 @@ export const routes: Routes = [
   { path: 'g/:gid/caisse', loadComponent: () => import('./pages/caisse').then((m) => m.Caisse) },
   { path: 'g/:gid/recu/:cid', loadComponent: () => import('./pages/recu').then((m) => m.Recu) },
   { path: 'voir/:gid/:jeton', loadComponent: () => import('./pages/vue').then((m) => m.Vue) },
+  { path: 'rapport/:gid', loadComponent: () => import('./pages/rapport').then((m) => m.Rapport) },
+  // Coopérative agricole : chargée seulement quand on ouvre une coopérative.
+  { path: 'c/:gid', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopTableau) },
+  { path: 'c/:gid/collecte', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopCollecte) },
+  { path: 'c/:gid/bon/:cid', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopBon) },
+  { path: 'c/:gid/producteurs', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopProducteurs) },
+  { path: 'c/:gid/p/:pid', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopProducteur) },
+  { path: 'c/:gid/prix', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopPrix) },
+  { path: 'c/:gid/journal', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopJournal) },
   { path: '**', redirectTo: '' },
 ];

@@ -34,6 +34,8 @@ h2 { font-size: 20px; font-weight: 800; margin: 26px 0 10px; color: var(--primai
 button.danger { background: #fff; color: var(--rouge); border: 2px solid var(--rouge); box-shadow: none; }
 .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
 .grille .bouton { margin: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; min-height: 104px; border-radius: 18px; }
+/* Une tuile seule sur la dernière ligne prend toute la largeur. */
+.grille .bouton:nth-child(even):last-child { grid-column: 1 / -1; flex-direction: row; gap: 12px; min-height: 76px; }
 /* Une couleur par rubrique : on la reconnaît sans lire. */
 .grille .bouton.c-cotisation { grid-column: 1 / -1; flex-direction: row; gap: 12px; min-height: 84px; font-size: 22px; background: var(--safran); color: var(--safran-fonce); box-shadow: 0 3px 0 #b45309; }
 .grille .bouton.c-membres { background: var(--primaire); box-shadow: 0 3px 0 var(--primaire-fonce); }
@@ -49,7 +51,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 fieldset { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
 legend { display: block; font-weight: 600; margin: 0 0 6px; padding: 0; }
 .montant-lu { margin-top: 6px; font-weight: 800; font-size: 20px; color: var(--primaire); }
-.choix { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choix { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.choix label { overflow-wrap: break-word; hyphens: auto; }
+.type-groupe { margin: 0 0 14px; }
 .choix label { margin: 0; font-weight: 500; border: 2px solid var(--bord); border-radius: 14px; padding: 12px; min-height: 56px; display: flex; gap: 10px; align-items: center; background: #fff; cursor: pointer; }
 .choix input { accent-color: var(--primaire); width: 22px !important; height: 22px; flex: none; }
 .choix input { width: auto; min-height: 0; }
@@ -127,6 +131,8 @@ textarea { width: 100%; padding: 10px 12px; font-size: 18px; border: 2px solid #
 .rapport th { background: var(--vert-clair); font-weight: 600; }
 .entete-rapport { border-bottom: 3px solid var(--vert); margin-bottom: 12px; }
 .pied-rapport { margin-top: 16px; }
+/* Sur téléphone, un tableau trop large défile au lieu d'être coupé. */
+@media screen and (max-width: 600px) { .rapport table:has(th + th + th) { display: block; overflow-x: auto; } }
 @media print {
   header, .pas-imprime, .annonce { display: none !important; }
   body { background: #fff; font-size: 12px; }
