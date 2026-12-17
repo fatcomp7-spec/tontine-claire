@@ -8,6 +8,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import bf.tontineclaire.config.Parametres;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,10 +26,32 @@ public class JournalService {
 
     private final JdbcClient db;
     private final ObjectMapper json;
+    private final Parametres parametres;
 
-    public JournalService(JdbcClient db, ObjectMapper json) { this.db = db; this.json = json; }
+    public JournalService(JdbcClient db, ObjectMapper json, Parametres parametres) {
+        this.db = db; this.json = json; this.parametres = parametres;
+    }
 
     public record Resume(String id, String nom, long nbEvenements, long dernierSeq) {}
+
+    /** Commission : « aucune », « pourcentage » (valeur en %) ou « fixe » (valeur en F CFA, par tour ou par cotisation). */
+    public record Commission(String mode, double valeur, String base) {
+        public Commission {
+            if (!Set.of("aucune", "pourcentage", "fixe").contains(mode)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Type de commission inconnu.");
+            if (!Set.of("tour", "cotisation").contains(base)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Base de commission inconnue.");
+            if (valeur < 0 || ("pourcentage".equals(mode) && valeur > 20))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Commission invalide (0 à 20 %).");
+            if ("aucune".equals(mode)) valeur = 0;
+        }
+    }
+
+    /** Événement écrit par la plateforme (commission, changement de trésorier) : visible des membres. */
+    public void ajouterEvenementSysteme(String groupeId, UUID auteur, String type, Map<String, Object> donnees) {
+        byte[] b = new byte[8];
+        HASARD.nextBytes(b);
+        db.sql("insert into evenements (id, groupe_id, type, donnees, auteur, date_appareil) values (?, ?, ?, ?::jsonb, ?, now())")
+            .params("ev_s" + HexFormat.of().formatHex(b), groupeId, type, json.writeValueAsString(donnees), auteur).update();
+    }
 
     public List<Resume> groupesDe(UUID tresorier) {
         return db.sql("""
@@ -42,14 +66,19 @@ public class JournalService {
     /** Ajoute les événements absents ; ceux déjà reçus sont ignorés (renvoi après coupure réseau). */
     @Transactional
     public int ajouter(String groupeId, UUID auteur, List<Evenement> evenements) {
+        if (parametres.maintenance())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Maintenance en cours : vos saisies restent sur le téléphone et seront envoyées plus tard.");
         Optional<UUID> proprietaire = tresorier(groupeId);
-        if (proprietaire.isEmpty()) {
+        boolean nouveau = proprietaire.isEmpty();
+        if (nouveau) {
             if (evenements.stream().noneMatch(e -> e.type().equals("groupe_cree")))
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Groupe inconnu.");
             db.sql("insert into groupes (id, tresorier, jeton_lecture) values (?, ?, ?)")
                 .params(groupeId, auteur, nouveauJeton()).update();
         } else if (!proprietaire.get().equals(auteur)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul le trésorier peut écrire dans ce groupe.");
+        } else if ("suspendu".equals(db.sql("select statut from groupes where id = ?").param(groupeId).query(String.class).single())) {
+            throw new ResponseStatusException(HttpStatus.LOCKED, "Cette tontine est suspendue par l'administration. Contactez le support.");
         }
         int ajoutes = 0;
         for (Evenement e : evenements) {
@@ -60,6 +89,13 @@ public class JournalService {
                 insert into evenements (id, groupe_id, type, donnees, auteur, date_appareil)
                 values (?, ?, ?, ?::jsonb, ?, ?) on conflict (id) do nothing""")
                 .params(e.id(), groupeId, e.type(), donnees, auteur, Timestamp.from(e.date())).update();
+        }
+        if (nouveau) {
+            // La commission par défaut de la plateforme s'applique aux nouvelles tontines, et apparaît dans leur historique.
+            var c = parametres.lire("commission_defaut", Commission.class);
+            if (!"aucune".equals(c.mode()))
+                ajouterEvenementSysteme(groupeId, auteur, "commission_fixee",
+                    Map.of("mode", c.mode(), "valeur", c.valeur(), "base", c.base(), "par", "Plateforme", "motif", "Commission par défaut"));
         }
         return ajoutes;
     }
@@ -95,7 +131,7 @@ public class JournalService {
             attendu.get().getBytes(StandardCharsets.UTF_8), jeton.getBytes(StandardCharsets.UTF_8));
     }
 
-    private Optional<UUID> tresorier(String groupeId) {
+    public Optional<UUID> tresorier(String groupeId) {
         return db.sql("select tresorier from groupes where id = ?").param(groupeId).query(UUID.class).optional();
     }
 

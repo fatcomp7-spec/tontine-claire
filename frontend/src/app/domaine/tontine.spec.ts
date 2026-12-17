@@ -66,4 +66,24 @@ describe('règles de la tontine', () => {
   it('format FCFA', () => {
     expect(T.fcfa(1250000)).toBe('1 250 000 F');
   });
+
+  it('commission : pourcentage, fixe par tour, fixe par cotisation, plafonnée', () => {
+    expect(T.calculerCommission({ mode: 'pourcentage', valeur: 2, base: 'tour' }, 15000, 3)).toBe(300);
+    expect(T.calculerCommission({ mode: 'fixe', valeur: 500, base: 'tour' }, 15000, 3)).toBe(500);
+    expect(T.calculerCommission({ mode: 'fixe', valeur: 100, base: 'cotisation' }, 15000, 3)).toBe(300);
+    expect(T.calculerCommission({ mode: 'fixe', valeur: 99999, base: 'tour' }, 15000, 3)).toBe(15000);
+    expect(T.calculerCommission(T.SANS_COMMISSION, 15000, 3)).toBe(0);
+  });
+
+  it('commission en vigueur, prévue et enregistrée au versement', () => {
+    const j = [...groupeDemo(), cot('c1', 'a', 1), cot('c2', 'b', 1),
+      { id: 'ev_cf', date: '2027-01-02T00:00:00Z', type: 'commission_fixee', mode: 'pourcentage', valeur: 1, base: 'tour', par: 'Plateforme' } as T.Evenement];
+    let e = T.etatGroupe(j);
+    expect(T.calendrier(e)[0].commissionPrevue).toBe(100);
+    j.push({ id: 'ev_v', date: '2027-01-03T00:00:00Z', type: 'tour_verse', tour: 1, montant: 10000, commission: 100, mode: 'especes', ref: '' });
+    e = T.etatGroupe(j);
+    expect(e.versements[0].net).toBe(9900);
+    expect(T.libelle(j[j.length - 1], () => '')).toContain('9 900 F');
+    expect(T.libelle(j[j.length - 2], () => '')).toContain('1 % du montant versé');
+  });
 });

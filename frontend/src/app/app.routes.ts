@@ -9,10 +9,29 @@ import { Nouveau } from './pages/nouveau';
 import { Releve } from './pages/releve';
 import { Tours } from './pages/tours';
 import { Vue } from './pages/vue';
+import { ChangerPin } from './pages/changer-pin';
+import { adminGuard } from './services/admin.service';
 
 export const routes: Routes = [
   { path: '', component: Accueil },
   { path: 'compte', component: Compte },
+  { path: 'compte/pin', component: ChangerPin },
+  {
+    // Chargé seulement pour les administrateurs : l'application des membres reste légère.
+    path: 'admin',
+    canActivate: [adminGuard],
+    children: [
+      { path: '', loadComponent: () => import('./pages/admin/tableau-de-bord').then((m) => m.AdminTableauDeBord) },
+      { path: 'utilisateurs', loadComponent: () => import('./pages/admin/utilisateurs').then((m) => m.AdminUtilisateurs) },
+      { path: 'utilisateurs/:id', loadComponent: () => import('./pages/admin/utilisateurs').then((m) => m.AdminUtilisateur) },
+      { path: 'tontines', loadComponent: () => import('./pages/admin/tontines').then((m) => m.AdminTontines) },
+      { path: 'tontines/:id', loadComponent: () => import('./pages/admin/tontines').then((m) => m.AdminTontine) },
+      { path: 'commissions', loadComponent: () => import('./pages/admin/autres').then((m) => m.AdminCommissions) },
+      { path: 'controles', loadComponent: () => import('./pages/admin/autres').then((m) => m.AdminControles) },
+      { path: 'audit', loadComponent: () => import('./pages/admin/autres').then((m) => m.AdminAudit) },
+      { path: 'parametres', loadComponent: () => import('./pages/admin/autres').then((m) => m.AdminParametres) },
+    ],
+  },
   { path: 'nouveau', component: Nouveau },
   { path: 'g/:gid', component: GroupePage },
   { path: 'g/:gid/membres', component: Membres },

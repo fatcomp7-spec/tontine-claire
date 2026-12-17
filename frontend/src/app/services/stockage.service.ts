@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { Evenement } from '../domaine/tontine';
 
-export interface Session { jeton: string; utilisateur: { id: string; nom: string; telephone: string } }
+export interface Session { jeton: string; utilisateur: { id: string; nom: string; telephone: string; role: 'tresorier' | 'admin' | 'super_admin'; doitChangerPin: boolean } }
 
 /**
  * Tout est gardé sur le téléphone (localStorage), pour fonctionner sans réseau.
@@ -31,20 +31,33 @@ export class StockageService {
     this.ecrire('tc:groupes', g);
   }
 
-  /** Groupe récupéré depuis le serveur (nouveau téléphone) : déjà entièrement envoyé. */
-  importerDepuisServeur(gid: string, journal: Evenement[]) {
-    const g = this.groupes();
-    if (g[gid]) return;
-    g[gid] = { journal };
-    this.ecrire('tc:groupes', g);
-    this.marquerEnvoyes(gid, journal.length);
+  /** Ce que le serveur a déjà : identifiants des événements et dernier numéro reçu. */
+  serveur(gid: string): { ids: string[]; seq: number } {
+    return this.lire<Record<string, { ids: string[]; seq: number }>>('tc:serveur', {})[gid] ?? { ids: [], seq: 0 };
   }
-
-  envoyes(gid: string): number { return this.lire<Record<string, number>>('tc:envoyes', {})[gid] ?? 0; }
-  marquerEnvoyes(gid: string, n: number) {
-    const e = this.lire<Record<string, number>>('tc:envoyes', {});
-    e[gid] = n;
-    this.ecrire('tc:envoyes', e);
+  private ecrireServeur(gid: string, v: { ids: string[]; seq: number }) {
+    const t = this.lire<Record<string, { ids: string[]; seq: number }>>('tc:serveur', {});
+    t[gid] = v;
+    this.ecrire('tc:serveur', t);
+  }
+  /** Événements écrits sur ce téléphone et pas encore reçus par le serveur. */
+  enAttente(gid: string): Evenement[] {
+    const connus = new Set(this.serveur(gid).ids);
+    return this.journal(gid).filter((e) => !connus.has(e.id));
+  }
+  marquerEnvoyes(gid: string, ids: string[]) {
+    const s = this.serveur(gid);
+    this.ecrireServeur(gid, { ids: [...new Set([...s.ids, ...ids])], seq: s.seq });
+  }
+  /** Ajoute les événements venus du serveur (commission fixée, autre téléphone…) absents d'ici. */
+  fusionnerDepuisServeur(gid: string, recus: { ev: Evenement; seq: number }[]) {
+    const g = this.groupes();
+    const journal = (g[gid] ??= { journal: [] }).journal;
+    const locaux = new Set(journal.map((e) => e.id));
+    for (const { ev } of recus) if (!locaux.has(ev.id)) journal.push(ev);
+    this.ecrire('tc:groupes', g);
+    const s = this.serveur(gid);
+    this.ecrireServeur(gid, { ids: [...new Set([...s.ids, ...recus.map((r) => r.ev.id)])], seq: Math.max(s.seq, ...recus.map((r) => r.seq)) });
   }
 
   session(): Session | null { return this.lire<Session | null>('tc:session', null); }
@@ -60,6 +73,9 @@ export class StockageService {
   /** Copie d'un groupe consulté par un membre, pour le revoir sans réseau. */
   vue(gid: string, jeton: string) { return this.lire<{ journal: Evenement[]; le: string } | null>(`tc:vue:${gid}:${jeton}`, null); }
   garderVue(gid: string, jeton: string, journal: Evenement[]) { this.ecrire(`tc:vue:${gid}:${jeton}`, { journal, le: new Date().toISOString() }); }
+
+  infos(): { annonce: string; maintenance: boolean } { return this.lire('tc:infos', { annonce: '', maintenance: false }); }
+  garderInfos(i: { annonce: string; maintenance: boolean }) { this.ecrire('tc:infos', i); }
 
   exporter(): string {
     return JSON.stringify({ groupes: this.groupes() }, null, 2);

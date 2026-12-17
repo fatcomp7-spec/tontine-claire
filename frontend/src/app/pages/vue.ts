@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { Evenement, dateFr, etatGroupe, fcfa, libelle, releveMembre, tourEnCours } from '../domaine/tontine';
+import { Evenement, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours } from '../domaine/tontine';
 import { ApiService } from '../services/api.service';
 import { StockageService } from '../services/stockage.service';
 
@@ -20,11 +20,12 @@ import { StockageService } from '../services/stockage.service';
         <div class="carte">
           <div class="discret">Tour n°{{ t.numero }} · {{ dateFr(t.date) }} · pour <strong>{{ t.beneficiaire.nom }}</strong></div>
           <div class="gros">{{ fcfa(t.collecte) }} <span class="discret">/ {{ fcfa(t.pot) }}</span></div>
-          @if (t.versement) { <div class="ok">✅ Versé</div> }
+          @if (t.versement) { <div class="ok">✅ Versé : {{ fcfa(t.versement.net) }}</div> }
           @else if (t.manquants.length) { <div class="ko">Manque : {{ noms(t.manquants) }}</div> }
           @else { <div class="ok">Tout le monde a cotisé ✅</div> }
         </div>
       }
+      <p class="discret">Commission de la plateforme : {{ commission() }}</p>
       <h2>Membres</h2>
       <div class="carte"><ul class="liste">
         @for (m of membres(); track m.id) {
@@ -54,6 +55,7 @@ export class Vue {
 
   etat = computed(() => etatGroupe(this.vue()?.journal ?? []));
   tour = computed(() => tourEnCours(this.etat()));
+  commission = computed(() => texteCommission(this.etat().commission).toLowerCase());
   membres = computed(() => this.etat().membres.map((m) => {
     const r = releveMembre(this.etat(), m.id)!;
     return { id: m.id, nom: m.nom, verse: r.totalVerse, tour: r.sonTour!.numero, date: r.sonTour!.date, retard: r.toursEnRetard.length > 0 };

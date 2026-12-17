@@ -21,7 +21,7 @@ import { StockageService } from '../services/stockage.service';
         <div class="carte">
           <div class="discret">Son tour</div>
           <div><strong>Tour {{ t.numero }}</strong> le {{ dateFr(t.date) }} · {{ fcfa(t.pot) }}</div>
-          @if (r.recu) { <div class="ok">✅ Reçu le {{ dateFr(r.recu.date) }}</div> }
+          @if (r.recu) { <div class="ok">✅ Reçu le {{ dateFr(r.recu.date) }} : {{ fcfa(r.recu.net) }}</div> }
         </div>
       }
       <h2>Envoyer le relevé</h2>

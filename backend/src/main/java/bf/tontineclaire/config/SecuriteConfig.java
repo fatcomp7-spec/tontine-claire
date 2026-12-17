@@ -2,6 +2,16 @@ package bf.tontineclaire.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
@@ -25,7 +35,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecuriteConfig {
 
     @Bean
-    SecurityFilterChain filtres(HttpSecurity http) throws Exception {
+    SecurityFilterChain filtres(HttpSecurity http, Converter<Jwt, AbstractAuthenticationToken> convertisseur) throws Exception {
         http
             .csrf(c -> c.disable()) // API sans cookie : jeton dans l'en-tête Authorization
             .cors(c -> {})
@@ -33,10 +43,26 @@ public class SecuriteConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/auth/**", "/api/public/**", "/actuator/health").permitAll()
+                .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll()) // fichiers de l'application Angular
-            .oauth2ResourceServer(o -> o.jwt(j -> {}));
+            .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(convertisseur)));
         return http.build();
+    }
+
+    /**
+     * À chaque appel, on relit le rôle et le statut du compte dans la base :
+     * un compte suspendu ou un rôle retiré prend effet tout de suite, sans attendre l'expiration du jeton.
+     */
+    @Bean
+    Converter<Jwt, AbstractAuthenticationToken> convertisseur(JdbcClient db) {
+        return jwt -> {
+            record Compte(String role, String statut) {}
+            var c = db.sql("select role, statut from utilisateurs where id = ?").param(UUID.fromString(jwt.getSubject()))
+                .query(Compte.class).optional().orElseThrow(() -> new BadCredentialsException("Compte inconnu"));
+            if ("suspendu".equals(c.statut())) throw new DisabledException("Compte suspendu");
+            return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + c.role().toUpperCase())));
+        };
     }
 
     private SecretKey cle(AppProperties p) {

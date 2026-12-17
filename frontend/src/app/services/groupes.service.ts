@@ -21,7 +21,7 @@ export class GroupesService {
   journal(gid: string) { return this.stockage.journal(gid); }
   etat(gid: string) { return etatGroupe(this.stockage.journal(gid)); }
   session() { return this.stockage.session(); }
-  enAttente(gid: string) { return this.stockage.journal(gid).length - this.stockage.envoyes(gid); }
+  enAttente(gid: string) { return this.stockage.enAttente(gid).length; }
 
   creer(nom: string, montant: number, frequence: Frequence, debut: string): string {
     const gid = nouvelId('g');
@@ -36,20 +36,25 @@ export class GroupesService {
 
   async synchroniser(gid: string): Promise<void> {
     if (!this.session() || this.enCours.has(gid) || !navigator.onLine) return;
-    const deja = this.stockage.envoyes(gid);
-    const journal = this.stockage.journal(gid);
-    if (deja >= journal.length) return;
     this.enCours.add(gid);
     try {
-      // Par paquets de 200 pour les connexions lentes.
-      for (let i = deja; i < journal.length; i += 200) {
-        await this.api.envoyer(gid, journal.slice(i, i + 200));
-        this.stockage.marquerEnvoyes(gid, Math.min(i + 200, journal.length));
+      // 1. Envoyer ce qui manque au serveur, par paquets de 200 pour les connexions lentes.
+      const attente = this.stockage.enAttente(gid);
+      for (let i = 0; i < attente.length; i += 200) {
+        const paquet = attente.slice(i, i + 200);
+        await this.api.envoyer(gid, paquet);
+        this.stockage.marquerEnvoyes(gid, paquet.map((e) => e.id));
       }
+      // 2. Recevoir ce que la plateforme a ajouté (commission, changement de trésorier…).
+      const recus = await this.api.lire(gid, this.stockage.serveur(gid).seq);
+      if (recus.length) this.stockage.fusionnerDepuisServeur(gid, recus);
       this.derniereErreur.set(null);
     } catch (e) {
-      if (e instanceof HttpErrorResponse && e.status === 401) this.stockage.enregistrerSession(null); // session expirée
-      if (e instanceof HttpErrorResponse && e.status === 403) this.derniereErreur.set('Ce groupe appartient à un autre compte trésorier.');
+      if (e instanceof HttpErrorResponse) {
+        if (e.status === 401) this.stockage.enregistrerSession(null); // session expirée ou compte suspendu
+        else if (e.status === 403) this.derniereErreur.set('Cette tontine est gérée par un autre compte trésorier.');
+        else if (e.status === 423 || e.status === 503) this.derniereErreur.set(e.error?.message ?? 'Envoi impossible pour le moment.');
+      }
     } finally {
       this.enCours.delete(gid);
     }
@@ -63,7 +68,7 @@ export class GroupesService {
   async recupererDepuisServeur() {
     const distants = await this.api.mesGroupes();
     for (const g of distants) {
-      if (!this.ids().includes(g.id)) this.stockage.importerDepuisServeur(g.id, await this.api.lire(g.id));
+      if (!this.ids().includes(g.id)) this.stockage.fusionnerDepuisServeur(g.id, await this.api.lire(g.id));
     }
     await this.synchroniserTout();
   }

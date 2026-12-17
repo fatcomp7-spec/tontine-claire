@@ -7,6 +7,15 @@
 export type Frequence = 'hebdo' | 'quinzaine' | 'mensuel';
 export type Mode = 'especes' | 'orange' | 'moov' | 'autre';
 
+/**
+ * Commission de la plateforme, fixée par l'administration pour chaque tontine.
+ * - pourcentage : valeur en % du montant versé au bénéficiaire ;
+ * - fixe : valeur en F CFA, par tour versé ou par cotisation reçue.
+ * Elle est prélevée au moment du versement et apparaît dans l'historique, visible de tous.
+ */
+export interface RegleCommission { mode: 'aucune' | 'pourcentage' | 'fixe'; valeur: number; base: 'tour' | 'cotisation'; par?: string; motif?: string }
+export const SANS_COMMISSION: RegleCommission = { mode: 'aucune', valeur: 0, base: 'tour' };
+
 export const FREQUENCES: Record<Frequence, { label: string; jours?: number; mois?: number }> = {
   hebdo: { label: 'Chaque semaine', jours: 7 },
   quinzaine: { label: 'Toutes les 2 semaines', jours: 14 },
@@ -27,7 +36,9 @@ export type Evenement = Base & (
   | { type: 'ordre_modifie'; ordre: string[] }
   | { type: 'cotisation'; cotisationId: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string }
   | { type: 'cotisation_annulee'; cotisationId: string; motif: string }
-  | { type: 'tour_verse'; tour: number; montant: number; mode: Mode; ref: string }
+  | { type: 'tour_verse'; tour: number; montant: number; mode: Mode; ref: string; commission?: number }
+  | ({ type: 'commission_fixee' } & RegleCommission)
+  | { type: 'tresorier_change'; nom: string; par?: string }
 );
 type SansBase<T> = T extends unknown ? Omit<T, 'id' | 'date'> : never;
 export type NouvelEvenement = SansBase<Evenement>;
@@ -38,10 +49,26 @@ export interface Cotisation {
   id: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string; date: string;
   annulee: { motif: string; date: string } | null;
 }
-export interface Versement { tour: number; montant: number; mode: Mode; ref: string; date: string }
-export interface Etat { groupe: Groupe | null; membres: Membre[]; cotisations: Cotisation[]; versements: Versement[]; erreurs: string[] }
+export interface Versement { tour: number; montant: number; commission: number; net: number; mode: Mode; ref: string; date: string }
+export interface Etat { groupe: Groupe | null; membres: Membre[]; cotisations: Cotisation[]; versements: Versement[]; commission: RegleCommission; erreurs: string[] }
 export interface Tour {
   numero: number; date: string; beneficiaire: Membre; pot: number; collecte: number; manquants: Membre[]; versement: Versement | null;
+  /** Commission qui serait prélevée si le tour était versé maintenant (règle en vigueur). */
+  commissionPrevue: number;
+}
+
+/** Montant de la commission pour un versement : jamais plus que la somme collectée. */
+export function calculerCommission(regle: RegleCommission, collecte: number, nbCotisations: number): number {
+  let c = 0;
+  if (regle.mode === 'pourcentage') c = Math.round((collecte * regle.valeur) / 100);
+  else if (regle.mode === 'fixe') c = regle.base === 'cotisation' ? regle.valeur * nbCotisations : regle.valeur;
+  return Math.max(0, Math.min(collecte, c));
+}
+
+export function texteCommission(r: RegleCommission): string {
+  if (r.mode === 'aucune') return 'Aucune commission';
+  if (r.mode === 'pourcentage') return `${r.valeur} % du montant versé`;
+  return `${fcfa(r.valeur)} ${r.base === 'cotisation' ? 'par cotisation' : 'par tour versé'}`;
 }
 
 export function nouvelId(prefixe: string): string {
@@ -53,7 +80,7 @@ export function evenement(e: NouvelEvenement, date = new Date()): Evenement {
 }
 
 export function etatGroupe(journal: readonly Evenement[]): Etat {
-  const etat: Etat = { groupe: null, membres: [], cotisations: [], versements: [], erreurs: [] };
+  const etat: Etat = { groupe: null, membres: [], cotisations: [], versements: [], commission: SANS_COMMISSION, erreurs: [] };
   for (const ev of journal) {
     switch (ev.type) {
       case 'groupe_cree':
@@ -81,8 +108,15 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
         else etat.erreurs.push(`Annulation ignorée (${ev.id}).`);
         break;
       }
-      case 'tour_verse':
-        etat.versements.push({ tour: ev.tour, montant: ev.montant, mode: ev.mode, ref: ev.ref || '', date: ev.date });
+      case 'tour_verse': {
+        const commission = ev.commission ?? 0;
+        etat.versements.push({ tour: ev.tour, montant: ev.montant, commission, net: ev.montant - commission, mode: ev.mode, ref: ev.ref || '', date: ev.date });
+        break;
+      }
+      case 'commission_fixee':
+        etat.commission = { mode: ev.mode, valeur: ev.valeur, base: ev.base, par: ev.par, motif: ev.motif };
+        break;
+      case 'tresorier_change':
         break;
       default:
         etat.erreurs.push(`Événement inconnu : ${(ev as Evenement).type}`);
@@ -128,6 +162,7 @@ export function calendrier(etat: Etat): Tour[] {
       collecte: payes.reduce((s, c) => s + c.montant, 0),
       manquants: membres.filter((x) => !ontPaye.has(x.id)),
       versement: etat.versements.find((v) => v.tour === numero) ?? null,
+      commissionPrevue: calculerCommission(etat.commission, payes.reduce((s, c) => s + c.montant, 0), payes.length),
     };
   });
 }
@@ -214,6 +249,8 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
     case 'ordre_modifie': return 'Ordre des tours modifié';
     case 'cotisation': return `Cotisation de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} pour le tour ${e.tour} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
     case 'cotisation_annulee': return `Cotisation annulée. Motif : ${e.motif}`;
-    case 'tour_verse': return `Tour ${e.tour} versé : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
+    case 'tour_verse': return `Tour ${e.tour} versé : ${fcfa(e.montant - (e.commission ?? 0))}${e.commission ? ` (collecte ${fcfa(e.montant)} − commission ${fcfa(e.commission)})` : ''} · ${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''}`;
+    case 'commission_fixee': return `Commission fixée par ${e.par ?? 'la plateforme'} : ${texteCommission(e).toLowerCase()}${e.motif ? ` (${e.motif})` : ''}`;
+    case 'tresorier_change': return `Nouveau trésorier : ${e.nom}`;
   }
 }

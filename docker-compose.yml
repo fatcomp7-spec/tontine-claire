@@ -21,6 +21,7 @@ services:
       DB_USER: tontine
       DB_PASSWORD: tontine
       JWT_SECRET: changer-ce-secret-en-production-0123456789abcdef
+      SUPER_ADMIN_TELEPHONE: "70000001"   # numéro du super administrateur : à remplacer
     ports: ["8080:8080"]
 volumes:
   donnees:

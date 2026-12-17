@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { FREQUENCES, dateFr, fcfa, tourEnCours } from '../domaine/tontine';
+import { FREQUENCES, dateFr, fcfa, texteCommission, tourEnCours } from '../domaine/tontine';
 import { messageErreur } from '../services/api.service';
 import { GroupesService } from '../services/groupes.service';
 
@@ -34,7 +34,7 @@ import { GroupesService } from '../services/groupes.service';
         <a class="bouton" [routerLink]="['/g', gid(), 'tours']"><span>📅</span>Tours</a>
         <a class="bouton" [routerLink]="['/g', gid(), 'journal']"><span>📖</span>Historique</a>
       </div>
-      <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }}</p>
+      <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }} · commission : {{ commission() }}</p>
 
       @if (connecte()) {
         <p [class]="attente() ? 'discret ko' : 'discret ok'">
@@ -60,6 +60,7 @@ export class GroupePage {
   tour = computed(() => tourEnCours(this.etat()));
   pourcent = computed(() => { const t = this.tour(); return t && t.pot ? Math.min(100, Math.round((t.collecte / t.pot) * 100)) : 0; });
   manquants = computed(() => this.tour()?.manquants.map((m) => m.nom).join(', '));
+  commission = computed(() => texteCommission(this.etat().commission).toLowerCase());
   frequence = computed(() => FREQUENCES[this.etat().groupe!.frequence].label.toLowerCase());
   connecte = computed(() => (this.service.version(), !!this.service.session()));
   attente = computed(() => (this.service.version(), this.service.enAttente(this.gid())));

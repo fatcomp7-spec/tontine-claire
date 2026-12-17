@@ -46,7 +46,7 @@ export class Compte {
       const s = this.nouveau() ? await this.api.inscription(this.nom, this.telephone, this.pin) : await this.api.connexion(this.telephone, this.pin);
       this.stockage.enregistrerSession(s);
       await this.groupes.recupererDepuisServeur();
-      this.router.navigate(['/']);
+      this.router.navigate([s.utilisateur.doitChangerPin ? '/compte/pin' : '/']);
     } catch (e) {
       this.erreur.set(messageErreur(e));
     } finally {

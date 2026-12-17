@@ -14,6 +14,7 @@ Pensé pour le Burkina Faso : petits écrans, réseau faible, utilisateurs parfo
 4. Relevé de chaque membre, envoyé par SMS ou WhatsApp en un clic.
 5. Historique complet : **rien ne s'efface**. Une erreur se corrige par une annulation avec motif, visible de tous.
 6. Compte trésorier par **numéro de téléphone + code PIN** (pas de SMS payant) : sauvegarde en ligne et récupération sur un autre téléphone.
+8. **Espace d'administration** (34 fonctionnalités) et **commissions par tontine** : voir [docs/ADMIN.md](docs/ADMIN.md).
 7. **Lien de consultation** partagé sur WhatsApp : chaque membre voit les comptes et l'historique, sans compte et sans rien pouvoir modifier. Le lien peut être remplacé s'il a trop circulé.
 
 L'application **ne détient ni ne transfère d'argent** : elle enregistre les paiements faits par Mobile Money ou en espèces. Avant d'intégrer un paiement dans l'app, vérifier la réglementation BCEAO sur les services de paiement.
@@ -46,11 +47,10 @@ cd backend && mvn test                          # API + base (nécessite une bas
 ```
 
 ## Mise en ligne (petit budget)
-Une seule image Docker (`Dockerfile`) sert l'API et l'application. Variables : `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum), `PORT`.
+Une seule image Docker (`Dockerfile`) sert l'API et l'application. Variables : `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum), `SUPER_ADMIN_TELEPHONE`, `PORT`.
 - **Gratuit pour une démo** : Render (service web gratuit, se met en veille) + PostgreSQL gratuit chez Neon. Le premier chargement après une veille prend environ une minute.
 - **Pour le pilote** : un petit serveur (VPS ≈ 4 à 6 € par mois, soit ≈ 2 600 à 4 000 F CFA) avec `docker compose`.
 
 ## Limites connues
 - Un seul téléphone écrit par groupe (celui du trésorier). Plusieurs saisisseurs demanderont une fusion des journaux.
-- Pas encore de réinitialisation du PIN oublié.
 - Pas de pénalités de retard ni de délai de grâce : à définir avec les tontines rencontrées sur le terrain.

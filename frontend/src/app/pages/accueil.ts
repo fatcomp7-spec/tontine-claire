@@ -23,6 +23,10 @@ import { StockageService } from '../services/stockage.service';
     @if (session(); as s) {
       <p>Connecté : <strong>{{ s.utilisateur.nom }}</strong> ({{ s.utilisateur.telephone }}).
         <br><span class="discret">Vos tontines sont sauvegardées en ligne.</span></p>
+      @if (s.utilisateur.role !== 'tresorier') {
+        <a class="bouton" routerLink="/admin">🛡 Espace administration</a>
+      }
+      <a class="bouton secondaire" routerLink="/compte/pin">🔑 Changer mon code</a>
       <button class="secondaire" (click)="deconnecter()">Se déconnecter de ce téléphone</button>
     } @else {
       <p class="discret">Créez un compte (numéro + code) pour sauvegarder en ligne, partager les comptes avec les membres et retrouver vos tontines sur un autre téléphone.</p>

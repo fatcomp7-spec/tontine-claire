@@ -41,9 +41,15 @@ export class ApiService {
   envoyer(gid: string, evenements: Evenement[]) {
     return firstValueFrom(this.http.post<{ ajoutes: number }>(`${this.base}/groupes/${gid}/evenements`, evenements.map(versServeur)));
   }
-  async lire(gid: string) {
-    const l = await firstValueFrom(this.http.get<LigneServeur[]>(`${this.base}/groupes/${gid}/evenements`));
-    return l.map(depuisServeur);
+  async lire(gid: string, apresSeq = 0) {
+    const l = await firstValueFrom(this.http.get<LigneServeur[]>(`${this.base}/groupes/${gid}/evenements`, { params: { apresSeq } }));
+    return l.map((x) => ({ ev: depuisServeur(x), seq: x.seq ?? 0 }));
+  }
+  changerPin(pin: string) {
+    return firstValueFrom(this.http.post<{ message: string }>(`${this.base}/compte/pin`, { pin }));
+  }
+  infos() {
+    return firstValueFrom(this.http.get<{ annonce: string; maintenance: boolean }>(`${this.base}/public/infos`));
   }
   lien(gid: string) {
     return firstValueFrom(this.http.get<{ jeton: string }>(`${this.base}/groupes/${gid}/lien`));

@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { MODES, Mode, Tour, aujourdhui, calendrier, dateFr, fcfa, tourEnCours } from '../domaine/tontine';
+import { MODES, Mode, Tour, aujourdhui, calendrier, dateFr, fcfa, texteCommission, tourEnCours } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -10,6 +10,7 @@ import { GroupesService } from '../services/groupes.service';
   template: `
     <a class="retour" [routerLink]="['/g', gid()]">← Retour</a>
     <h1>Calendrier des tours</h1>
+    <p class="discret">Commission : {{ regle() }}</p>
     @for (t of cal(); track t.numero) {
       <div class="carte" [class.courant]="t.numero === courant()">
         <div class="discret">Tour {{ t.numero }} · {{ dateFr(t.date) }}</div>
@@ -17,7 +18,8 @@ import { GroupesService } from '../services/groupes.service';
         <div>Collecté : {{ fcfa(t.collecte) }}
           @if (t.manquants.length && t.date <= jour) { · <span class="ko">{{ t.manquants.length }} manquant(s)</span> }</div>
         @if (t.versement; as v) {
-          <div class="ok">✅ Versé le {{ dateFr(v.date) }} ({{ modes[v.mode] }}{{ v.ref ? ' · ' + v.ref : '' }})</div>
+          <div class="ok">✅ Versé le {{ dateFr(v.date) }} : {{ fcfa(v.net) }} ({{ modes[v.mode] }}{{ v.ref ? ' · ' + v.ref : '' }})</div>
+          @if (v.commission) { <div class="discret">Collecte {{ fcfa(v.montant) }} − commission {{ fcfa(v.commission) }}</div> }
         } @else if (ouvert() === t.numero) {
           <form (ngSubmit)="verser(t)">
             <label>Comment {{ t.beneficiaire.nom }} a reçu l'argent ?</label>
@@ -28,10 +30,14 @@ import { GroupesService } from '../services/groupes.service';
               <label for="ref{{ t.numero }}">Référence de la transaction</label>
               <input id="ref{{ t.numero }}" name="ref" [(ngModel)]="ref" required>
             }
-            <button type="submit" [disabled]="mode !== 'especes' && !ref.trim()">✅ Confirmer le versement de {{ fcfa(t.collecte) }}</button>
+            @if (t.commissionPrevue) {
+              <p class="carte-info">Collecte {{ fcfa(t.collecte) }} − commission {{ fcfa(t.commissionPrevue) }} = <strong>{{ fcfa(t.collecte - t.commissionPrevue) }}</strong> pour {{ t.beneficiaire.nom }}</p>
+            }
+            <button type="submit" [disabled]="mode !== 'especes' && !ref.trim()">✅ Confirmer le versement de {{ fcfa(t.collecte - t.commissionPrevue) }}</button>
             <button type="button" class="secondaire" (click)="ouvert.set(null)">Annuler</button>
           </form>
         } @else {
+          @if (t.commissionPrevue) { <div class="discret">Commission prévue : {{ fcfa(t.commissionPrevue) }}</div> }
           <button class="secondaire" (click)="ouvrir(t.numero)">Marquer comme versé à {{ t.beneficiaire.nom }}</button>
         }
         @if (!verrouille() && t.numero > 1) {
@@ -52,13 +58,14 @@ export class Tours {
   cal = computed(() => calendrier(this.etat()));
   courant = computed(() => tourEnCours(this.etat())?.numero);
   verrouille = computed(() => this.etat().versements.length > 0);
+  regle = computed(() => texteCommission(this.etat().commission).toLowerCase());
   ouvert = signal<number | null>(null);
   mode: Mode = 'especes'; ref = '';
 
   ouvrir(n: number) { this.ouvert.set(n); this.mode = 'especes'; this.ref = ''; }
 
   verser(t: Tour) {
-    this.service.ajouter(this.gid(), { type: 'tour_verse', tour: t.numero, montant: t.collecte, mode: this.mode,
+    this.service.ajouter(this.gid(), { type: 'tour_verse', tour: t.numero, montant: t.collecte, commission: t.commissionPrevue, mode: this.mode,
       ref: this.mode === 'especes' ? '' : this.ref.trim() });
     this.ouvert.set(null);
   }

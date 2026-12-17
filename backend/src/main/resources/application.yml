@@ -13,4 +13,5 @@ app:
   jwt-secret: ${JWT_SECRET:dev-uniquement-changer-ce-secret-en-production-0123456789}
   jwt-validite-jours: 30          # long, car le trésorier travaille souvent hors ligne
   cors-origines: ${CORS_ORIGINES:http://localhost:4200}
+  super-admin-telephone: ${SUPER_ADMIN_TELEPHONE:}
 management.endpoints.web.exposure.include: health
