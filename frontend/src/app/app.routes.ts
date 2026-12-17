@@ -2,6 +2,16 @@ import { Routes } from '@angular/router';
 import { Accueil } from './pages/accueil';
 import { GroupePage } from './pages/groupe';
 import { Nouveau } from './pages/nouveau';
+import { Releve } from './pages/releve';
+import { Tours } from './pages/tours';
+import { Vue } from './pages/vue';
+import { Reglement } from './pages/reglement';
+import { Retards } from './pages/retards';
+import { Caisse } from './pages/caisse';
+import { Recu } from './pages/recu';
+import { Rapport } from './pages/rapport';
+import { CoopBon, CoopCollecte, CoopJournal, CoopPrix, CoopProducteur, CoopProducteurs, CoopTableau } from './pages/coop/coop';
+import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
 
 export const routes: Routes = [

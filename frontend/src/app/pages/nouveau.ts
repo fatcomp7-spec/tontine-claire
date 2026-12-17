@@ -10,7 +10,20 @@ import { GroupesService } from '../services/groupes.service';
   imports: [FormsModule, RouterLink],
   template: `
     <a class="retour" routerLink="/">← Retour</a>
-    <h1>Nouvelle tontine</h1>
+    <h1>Nouveau groupe</h1>
+    <div class="choix">
+      <label><input type="radio" name="genre" value="tontine" [(ngModel)]="genre"> 🤝 Tontine</label>
+      <label><input type="radio" name="genre" value="cooperative" [(ngModel)]="genre"> 🌾 Coopérative agricole</label>
+    </div>
+    @if (genre === 'cooperative') {
+      <form class="carte" (ngSubmit)="creerCoop()">
+        <label for="cnom">Nom de la coopérative</label>
+        <input id="cnom" name="cnom" [(ngModel)]="nom" required placeholder="Ex. : Coopérative des producteurs de sésame de Koudougou">
+        <label for="produits">Produits collectés (séparés par des virgules)</label>
+        <input id="produits" name="produits" [(ngModel)]="produits" placeholder="Sésame, Karité, Maïs">
+        <button type="submit" [disabled]="!nom.trim() || !listeProduits().length">Créer la coopérative</button>
+      </form>
+    } @else {
     <form class="carte" (ngSubmit)="creer()" #f="ngForm">
       <label for="nom">Nom du groupe</label>
       <input id="nom" name="nom" [(ngModel)]="nom" required placeholder="Ex. : Tontine des femmes de Tanghin">
@@ -27,6 +40,7 @@ import { GroupesService } from '../services/groupes.service';
       <input id="debut" name="debut" type="date" [(ngModel)]="debut" required>
       <button type="submit" [disabled]="f.invalid">Créer la tontine</button>
     </form>
+    }
   `,
 })
 export class Nouveau {
@@ -35,6 +49,12 @@ export class Nouveau {
   private router = inject(Router);
   fcfa = fcfa;
   frequences = Object.entries(FREQUENCES).map(([cle, f]) => ({ cle, label: f.label }));
+  genre: 'tontine' | 'cooperative' = 'tontine'; produits = '';
+  listeProduits() { return [...new Set(this.produits.split(',').map((p) => p.trim()).filter(Boolean))]; }
+  creerCoop() {
+    const gid = this.service.creerCooperative(this.nom.trim(), this.listeProduits());
+    this.router.navigate(['/c', gid, 'producteurs']);
+  }
   nom = ''; montant: number | null = null; frequence: Frequence = 'mensuel'; debut = aujourdhui();
 
   creer() {

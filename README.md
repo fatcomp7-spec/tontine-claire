@@ -19,6 +19,8 @@ Pensé pour le Burkina Faso : petits écrans, réseau faible, utilisateurs parfo
 11. **Retards et rappels** : liste des membres à relancer, message de rappel prêt à envoyer par SMS ou WhatsApp.
 12. **Reçu de cotisation** numéroté, envoyé au membre par SMS ou WhatsApp juste après la saisie.
 13. **Caisse du groupe et prêts internes** : apports, dépenses, prêts avec ou sans intérêt, remboursements partiels, échéances dépassées signalées.
+14. **Coopérative agricole** : producteurs (avec village), pesée par produit et qualité, prix au kg proposés automatiquement, bon de pesée par SMS, paiements aux producteurs (espèces ou Mobile Money), reste dû par producteur, annulation de pesée avec motif, lien de consultation pour les producteurs.
+15. **Rapport pour les partenaires** (ONG, bailleurs, assemblée générale), imprimable ou en PDF, pour les tontines comme pour les coopératives.
 8. **Espace d'administration** (34 fonctionnalités) et **commissions par tontine** : voir [docs/ADMIN.md](docs/ADMIN.md).
 7. **Lien de consultation** partagé sur WhatsApp : chaque membre voit les comptes et l'historique, sans compte et sans rien pouvoir modifier. Le lien peut être remplacé s'il a trop circulé.
 

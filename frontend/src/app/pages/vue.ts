@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { Evenement, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours } from '../domaine/tontine';
+import { Evenement, kg, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours } from '../domaine/tontine';
 import { ApiService } from '../services/api.service';
+import { comptes, etatCooperative, resumeCoop } from '../domaine/cooperative';
 import { penalitesMembre, pretsEnCours, soldeCaisse } from '../domaine/regles';
 import { StockageService } from '../services/stockage.service';
 
@@ -12,6 +13,24 @@ import { StockageService } from '../services/stockage.service';
       <p>Chargement…</p>
     } @else if (!vue()) {
       <h1>Pas de réseau</h1><p>Ouvrez ce lien quand vous aurez du réseau.</p>
+    } @else if (coop(); as c) {
+      <h1>🌾 {{ c.nom }}</h1>
+      <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
+      <div class="carte">
+        <div class="gros">{{ kg(rc().kg) }}</div>
+        <div>Valeur {{ fcfa(rc().du) }} · payé {{ fcfa(rc().paye) }} · reste {{ fcfa(rc().reste) }}</div>
+      </div>
+      <h2>Producteurs</h2>
+      <div class="carte"><ul class="liste">
+        @for (x of comptesCoop(); track x.producteur.id) {
+          <li><span><strong>{{ x.producteur.nom }}</strong><br><span class="discret">{{ x.producteur.village }} · {{ kg(x.kg) }} · dû {{ fcfa(x.du) }}</span></span>
+            @if (x.reste > 0) { <span class="badge ko">Reste {{ fcfa(x.reste) }}</span> } @else { <span class="badge ok">Payé</span> }</li>
+        }
+      </ul></div>
+      <h2>Historique</h2>
+      <div class="carte"><ul class="liste journal">
+        @for (l of historiqueCoop(); track l.id) { <li><span class="discret">{{ dateFr(l.date) }}</span><span>{{ l.texte }}</span></li> }
+      </ul></div>
     } @else if (!etat().groupe) {
       <h1>Lien invalide</h1><p>Demandez un nouveau lien au trésorier.</p>
     } @else {
@@ -87,6 +106,12 @@ export class Vue {
   solde = computed(() => soldeCaisse(this.etat()));
   prets = computed(() => pretsEnCours(this.etat()));
   nomDe = (id: string) => this.etat().membres.find((m) => m.id === id)?.nom ?? '?';
+  coop = computed(() => etatCooperative(this.vue()?.journal ?? []));
+  rc = computed(() => resumeCoop(this.coop()!));
+  comptesCoop = computed(() => comptes(this.coop()!));
+  historiqueCoop = computed(() => { const c = this.coop()!; const nom = (id: string) => c.producteurs.find((p) => p.id === id)?.nom ?? '?';
+    return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({ id: ev.id, date: ev.date, texte: libelle(ev, nom) })); });
+  kg = kg;
   noms = (l: { nom: string }[]) => l.map((m) => m.nom).join(', ');
 
   async ngOnInit() {
