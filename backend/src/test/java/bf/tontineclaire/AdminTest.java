@@ -57,6 +57,39 @@ class AdminTest {
         appel(get("/api/admin/tableau-de-bord"), null, null, 401);
     }
 
+    /** Coopérative : 2 pesées dont 1 annulée (80 kg × 450 F gardés), 1 paiement de 20 000 F. */
+    private String cooperative(String auth, String gid) throws Exception {
+        appel(post("/api/groupes/" + gid + "/evenements"), auth, "[" +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"groupe_cree\",\"date\":\"2026-12-01T08:00:00Z\",\"donnees\":{\"nom\":\"Coop " + gid + "\",\"genre\":\"cooperative\",\"produits\":[\"Sésame\"]}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"membre_ajoute\",\"date\":\"2026-12-01T08:01:00Z\",\"donnees\":{\"membreId\":\"p1\",\"nom\":\"Mariam\",\"tel\":\"\",\"village\":\"Réo\"}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"collecte\",\"date\":\"2026-12-02T08:00:00Z\",\"donnees\":{\"collecteId\":\"k1\",\"producteurId\":\"p1\",\"produit\":\"Sésame\",\"qualite\":\"A\",\"poidsKg\":80,\"prixKg\":450}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"collecte\",\"date\":\"2026-12-02T09:00:00Z\",\"donnees\":{\"collecteId\":\"k2\",\"producteurId\":\"p1\",\"produit\":\"Sésame\",\"qualite\":\"A\",\"poidsKg\":10,\"prixKg\":450}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"collecte_annulee\",\"date\":\"2026-12-02T10:00:00Z\",\"donnees\":{\"collecteId\":\"k2\",\"motif\":\"erreur de balance\"}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"paiement_producteur\",\"date\":\"2026-12-03T08:00:00Z\",\"donnees\":{\"paiementId\":\"pp1\",\"producteurId\":\"p1\",\"montant\":20000,\"mode\":\"especes\",\"ref\":\"\"}}]", 200);
+        return gid;
+    }
+
+    @Test
+    void tableauDeBordSepareCooperativesEtTontines() throws Exception {
+        String sa = bearer(compte("70000001"));
+        var t = compte(tel());
+        var avant = appel(get("/api/admin/tableau-de-bord"), sa, null, 200);
+        tontine(bearer(t), id("g"));
+        String cid = cooperative(bearer(t), id("g"));
+        var apres = appel(get("/api/admin/tableau-de-bord"), sa, null, 200);
+        assertThat(apres.get("tontines").asLong() - avant.get("tontines").asLong()).isEqualTo(1);
+        assertThat(apres.get("cooperatives").asLong() - avant.get("cooperatives").asLong()).isEqualTo(1);
+        assertThat(apres.get("producteurs").asLong() - avant.get("producteurs").asLong()).isEqualTo(1);
+        assertThat(apres.get("membres").asLong() - avant.get("membres").asLong()).isZero(); // le producteur n'est pas compté comme membre
+        assertThat(apres.get("pesees").asLong() - avant.get("pesees").asLong()).isEqualTo(1); // la pesée annulée est exclue
+        assertThat(apres.get("kgCollectes").asDouble() - avant.get("kgCollectes").asDouble()).isEqualTo(80);
+        assertThat(apres.get("valeurCollectes").asDouble() - avant.get("valeurCollectes").asDouble()).isEqualTo(36000);
+        assertThat(apres.get("payeProducteurs").asDouble() - avant.get("payeProducteurs").asDouble()).isEqualTo(20000);
+        var top = apres.get("topCooperatives");
+        assertThat(top.size()).isBetween(1, 5);
+        for (var c : apres.get("topTontines")) assertThat(c.get("id").asString()).isNotEqualTo(cid);
+    }
+
     @Test
     void tableauDeBordEtListes() throws Exception {
         String sa = bearer(compte("70000001"));

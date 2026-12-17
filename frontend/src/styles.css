@@ -140,3 +140,7 @@ textarea { width: 100%; padding: 10px 12px; font-size: 18px; border: 2px solid #
   .rapport table { font-size: 11px; page-break-inside: auto; }
   .rapport tr { page-break-inside: avoid; }
 }
+/* Tableau de bord admin : un bloc par type de groupe, repérable à sa couleur. */
+.titre-bloc { display: flex; align-items: center; gap: 8px; }
+.tuiles.bloc-tontines .tuile { border-top: 4px solid var(--primaire); }
+.tuiles.bloc-coop .tuile { border-top: 4px solid var(--succes); }
