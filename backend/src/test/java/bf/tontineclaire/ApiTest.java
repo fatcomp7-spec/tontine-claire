@@ -1,0 +1,122 @@
+package bf.tontineclaire;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ApiTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcClient db;
+
+    private String telephone() { return "7" + String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits())).substring(0, 7); }
+    private String gid() { return "g_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
+    private String evid() { return "ev_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
+
+    private String inscrire(String tel) throws Exception {
+        String r = mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"Awa\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return "Bearer " + json.readTree(r).get("jeton").asString();
+    }
+
+    private String evenements(String... lignes) { return "[" + String.join(",", lignes) + "]"; }
+    private String ev(String id, String type, String donnees) {
+        return "{\"id\":\"" + id + "\",\"type\":\"" + type + "\",\"date\":\"2026-12-17T08:00:00Z\",\"donnees\":" + donnees + "}";
+    }
+
+    @Test
+    void parcoursComplet() throws Exception {
+        String tel = telephone();
+        String auth = inscrire(tel);
+        String g = gid(); String e1 = evid(); String e2 = evid();
+        String lot = evenements(ev(e1, "groupe_cree", "{\"nom\":\"Tontine du marché\",\"montant\":5000}"),
+                                ev(e2, "membre_ajoute", "{\"membreId\":\"m_a\",\"nom\":\"Awa\"}"));
+
+        mvc.perform(post("/api/groupes/" + g + "/evenements").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(lot))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.ajoutes").value(2));
+        // Renvoi du même lot (coupure réseau) : rien n'est dupliqué.
+        mvc.perform(post("/api/groupes/" + g + "/evenements").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(lot))
+            .andExpect(jsonPath("$.ajoutes").value(0));
+
+        mvc.perform(get("/api/groupes").header("Authorization", auth))
+            .andExpect(jsonPath("$[0].nom").value("Tontine du marché")).andExpect(jsonPath("$[0].nbEvenements").value(2));
+        mvc.perform(get("/api/groupes/" + g + "/evenements?apresSeq=0").header("Authorization", auth))
+            .andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[1].donnees.nom").value("Awa"));
+
+        // Reconnexion sur un nouveau téléphone, numéro écrit autrement.
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"telephone\":\"+226 " + tel + "\",\"pin\":\"2580\"}")).andExpect(status().isOk());
+
+        // Lien de consultation pour les membres.
+        String jeton = json.readTree(mvc.perform(get("/api/groupes/" + g + "/lien").header("Authorization", auth))
+            .andReturn().getResponse().getContentAsString()).get("jeton").asString();
+        mvc.perform(get("/api/public/groupes/" + g + "/evenements?jeton=" + jeton)).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/public/groupes/" + g + "/evenements?jeton=faux")).andExpect(status().isNotFound());
+
+        // Renouveler le lien coupe l'ancien.
+        mvc.perform(post("/api/groupes/" + g + "/lien/renouveler").header("Authorization", auth)).andExpect(status().isOk());
+        mvc.perform(get("/api/public/groupes/" + g + "/evenements?jeton=" + jeton)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unAutreTresorierNePeutNiLireNiEcrire() throws Exception {
+        String a = inscrire(telephone()); String b = inscrire(telephone());
+        String g = gid();
+        mvc.perform(post("/api/groupes/" + g + "/evenements").header("Authorization", a).contentType(MediaType.APPLICATION_JSON)
+            .content(evenements(ev(evid(), "groupe_cree", "{\"nom\":\"A\"}")))).andExpect(status().isOk());
+        mvc.perform(post("/api/groupes/" + g + "/evenements").header("Authorization", b).contentType(MediaType.APPLICATION_JSON)
+            .content(evenements(ev(evid(), "membre_ajoute", "{\"nom\":\"Intrus\"}")))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/groupes/" + g + "/evenements").header("Authorization", b)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/groupes/" + g + "/evenements")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void evenementInvalideRefuse() throws Exception {
+        String a = inscrire(telephone());
+        mvc.perform(post("/api/groupes/" + gid() + "/evenements").header("Authorization", a).contentType(MediaType.APPLICATION_JSON)
+            .content(evenements(ev(evid(), "virement_secret", "{}")))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void codePinBloqueApresCinqEchecs() throws Exception {
+        String tel = telephone(); inscrire(tel);
+        String faux = "{\"telephone\":\"" + tel + "\",\"pin\":\"9999\"}";
+        for (int i = 0; i < 5; i++)
+            mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(faux)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}")).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void inscriptionRefuseCodeSimpleEtDoublon() throws Exception {
+        String tel = telephone();
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"nom\":\"X\",\"telephone\":\"" + tel + "\",\"pin\":\"1234\"}")).andExpect(status().isBadRequest());
+        inscrire(tel);
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"nom\":\"X\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void laBaseRefuseModificationEtSuppression() {
+        assertThatThrownBy(() -> db.sql("update evenements set type = 'cotisation'").update()).hasMessageContaining("ni modifié ni effacé");
+        assertThatThrownBy(() -> db.sql("delete from evenements").update()).hasMessageContaining("ni modifié ni effacé");
+        assertThat(true).isTrue();
+    }
+}
