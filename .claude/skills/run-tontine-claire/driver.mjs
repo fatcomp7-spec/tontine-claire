@@ -76,6 +76,34 @@ try {
   console.log('events on server', nb);
   if (nb < 3) throw new Error('events did not reach the API');
 
+  // Cotisation (cash) -> receipt.
+  const groupe = () => page.goto(`${base}/#/g/${gid}`);
+  await page.getByRole('link', { name: /Cotisation/ }).click();
+  await page.getByRole('heading', { name: /cotisation/i }).waitFor();
+  await shot('04-cotiser');
+  await page.getByRole('button', { name: /Enregistrer/ }).click();
+  await page.getByRole('heading', { name: /Cotisation enregistrée/ }).waitFor();
+  await shot('05-recu');
+
+  // Every other page reachable from the group page.
+  const pages = [['Tours', '06-tours'], ['Historique', '07-historique'], ['Retards', '08-retards'],
+    ['Caisse', '09-caisse'], ['Règlement', '10-reglement']];
+  for (const [lien, nom] of pages) {
+    await groupe();
+    await page.getByRole('link', { name: new RegExp(lien) }).first().click();
+    await page.locator('h1').waitFor();
+    await shot(nom);
+  }
+  await groupe();
+  await page.getByRole('link', { name: /Membres/ }).click();
+  await page.getByRole('link', { name: /Awa Ouédraogo/ }).click();
+  await page.getByRole('heading', { name: 'Awa Ouédraogo' }).waitFor();
+  await shot('11-releve');
+
+  await page.goto(`${base}/#/`);
+  await page.getByText(nomTontine).waitFor();
+  await shot('12-accueil-avec-tontine');
+
   if (erreurs.length) console.log('console errors:\n  ' + erreurs.join('\n  '));
   console.log('OK');
 } catch (e) {

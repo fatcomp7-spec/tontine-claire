@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { dateFr, libelle } from '../domaine/tontine';
+import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -35,6 +36,7 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class Journal {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
   gid = input.required<string>();
   annulation = signal<string | null>(null);
   motif = '';
@@ -53,6 +55,7 @@ export class Journal {
 
   annuler(cotisationId: string) {
     this.service.ajouter(this.gid(), { type: 'cotisation_annulee', cotisationId, motif: this.motif.trim() });
+    this.avis.montrer('Cotisation annulée. L\'annulation reste visible.');
     this.annulation.set(null);
   }
 }

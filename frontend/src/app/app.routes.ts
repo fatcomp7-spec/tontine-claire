@@ -1,25 +1,13 @@
 import { Routes } from '@angular/router';
 import { Accueil } from './pages/accueil';
-import { Compte } from './pages/compte';
-import { Cotiser } from './pages/cotiser';
 import { GroupePage } from './pages/groupe';
-import { Journal } from './pages/journal';
-import { Membres } from './pages/membres';
 import { Nouveau } from './pages/nouveau';
-import { Releve } from './pages/releve';
-import { Tours } from './pages/tours';
-import { Vue } from './pages/vue';
-import { Reglement } from './pages/reglement';
-import { Retards } from './pages/retards';
-import { Caisse } from './pages/caisse';
-import { Recu } from './pages/recu';
-import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
 
 export const routes: Routes = [
   { path: '', component: Accueil },
-  { path: 'compte', component: Compte },
-  { path: 'compte/pin', component: ChangerPin },
+  { path: 'compte', loadComponent: () => import('./pages/compte').then((m) => m.Compte) },
+  { path: 'compte/pin', loadComponent: () => import('./pages/changer-pin').then((m) => m.ChangerPin) },
   {
     // Chargé seulement pour les administrateurs : l'application des membres reste légère.
     path: 'admin',
@@ -38,15 +26,15 @@ export const routes: Routes = [
   },
   { path: 'nouveau', component: Nouveau },
   { path: 'g/:gid', component: GroupePage },
-  { path: 'g/:gid/membres', component: Membres },
-  { path: 'g/:gid/cotiser', component: Cotiser },
-  { path: 'g/:gid/tours', component: Tours },
-  { path: 'g/:gid/journal', component: Journal },
-  { path: 'g/:gid/m/:mid', component: Releve },
-  { path: 'g/:gid/reglement', component: Reglement },
-  { path: 'g/:gid/retards', component: Retards },
-  { path: 'g/:gid/caisse', component: Caisse },
-  { path: 'g/:gid/recu/:cid', component: Recu },
-  { path: 'voir/:gid/:jeton', component: Vue },
+  { path: 'g/:gid/membres', loadComponent: () => import('./pages/membres').then((m) => m.Membres) },
+  { path: 'g/:gid/cotiser', loadComponent: () => import('./pages/cotiser').then((m) => m.Cotiser) },
+  { path: 'g/:gid/tours', loadComponent: () => import('./pages/tours').then((m) => m.Tours) },
+  { path: 'g/:gid/journal', loadComponent: () => import('./pages/journal').then((m) => m.Journal) },
+  { path: 'g/:gid/m/:mid', loadComponent: () => import('./pages/releve').then((m) => m.Releve) },
+  { path: 'g/:gid/reglement', loadComponent: () => import('./pages/reglement').then((m) => m.Reglement) },
+  { path: 'g/:gid/retards', loadComponent: () => import('./pages/retards').then((m) => m.Retards) },
+  { path: 'g/:gid/caisse', loadComponent: () => import('./pages/caisse').then((m) => m.Caisse) },
+  { path: 'g/:gid/recu/:cid', loadComponent: () => import('./pages/recu').then((m) => m.Recu) },
+  { path: 'voir/:gid/:jeton', loadComponent: () => import('./pages/vue').then((m) => m.Vue) },
   { path: '**', redirectTo: '' },
 ];

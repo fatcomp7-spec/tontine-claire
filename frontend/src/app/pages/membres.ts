@@ -1,7 +1,8 @@
 import { Component, ElementRef, computed, inject, input, viewChild } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { calendrier, dateFr, nouvelId, releveMembre } from '../domaine/tontine';
+import { calendrier, dateFr, nouvelId, releveMembre, telAffiche } from '../domaine/tontine';
+import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -13,7 +14,7 @@ import { GroupesService } from '../services/groupes.service';
     <div class="carte"><ul class="liste">
       @for (l of lignes(); track l.id; let i = $index) {
         <li><a [routerLink]="['/g', gid(), 'm', l.id]"><strong>{{ i + 1 }}. {{ l.nom }}</strong><br>
-          <span class="discret">Tour le {{ l.date }}{{ l.tel ? ' · ' + l.tel : '' }}</span></a>
+          <span class="discret">Tour le {{ l.date }}{{ l.tel ? ' · ' + telAffiche(l.tel) : '' }}</span></a>
           @if (l.retard) { <span class="badge ko">Retard</span> } @else { <span class="badge ok">À jour</span> }
         </li>
       } @empty { <li class="discret">Aucun membre.</li> }
@@ -30,7 +31,9 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class Membres {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
   gid = input.required<string>();
+  telAffiche = telAffiche;
   champNom = viewChild<ElementRef<HTMLInputElement>>('champNom');
 
   lignes = computed(() => {
@@ -45,6 +48,7 @@ export class Membres {
   ajouter(f: NgForm) {
     const { nom, tel } = f.value as { nom: string; tel: string };
     this.service.ajouter(this.gid(), { type: 'membre_ajoute', membreId: nouvelId('m'), nom: nom.trim(), tel: (tel ?? '').trim() });
+    this.avis.montrer(`Membre ajouté : ${nom.trim()}`);
     f.resetForm();
     this.champNom()?.nativeElement.focus();
   }

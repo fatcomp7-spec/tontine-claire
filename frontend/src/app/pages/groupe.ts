@@ -30,12 +30,12 @@ import { GroupesService } from '../services/groupes.service';
         <div class="carte">Ajoutez les membres pour créer le calendrier des tours.</div>
       }
       <div class="grille">
-        <a class="bouton" [routerLink]="['/g', gid(), 'cotiser']"><span>💰</span>Cotisation</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'membres']"><span>👥</span>Membres</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'tours']"><span>📅</span>Tours</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'journal']"><span>📖</span>Historique</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'retards']"><span>⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'caisse']"><span>🏦</span>Caisse et prêts</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'cotiser']"><span aria-hidden="true">💰</span>Cotisation</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'membres']"><span aria-hidden="true">👥</span>Membres</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'tours']"><span aria-hidden="true">📅</span>Tours</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'journal']"><span aria-hidden="true">📖</span>Historique</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'retards']"><span aria-hidden="true">⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
+        <a class="bouton" [routerLink]="['/g', gid(), 'caisse']"><span aria-hidden="true">🏦</span>Caisse et prêts</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
       <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }} · commission : {{ commission() }}</p>

@@ -21,7 +21,7 @@ import { StockageService } from '../services/stockage.service';
       <label for="pin">Code secret (4 à 6 chiffres)</label>
       <input id="pin" name="pin" type="password" inputmode="numeric" maxlength="6" [(ngModel)]="pin" required autocomplete="current-password">
       @if (nouveau()) { <p class="discret">Retenez bien ce code : il sert à retrouver vos tontines sur un autre téléphone.</p> }
-      @if (erreur()) { <div class="erreurs">{{ erreur() }}</div> }
+      @if (erreur()) { <div class="erreurs" role="alert">{{ erreur() }}</div> }
       <button type="submit" [disabled]="enCours()">{{ enCours() ? 'Patientez…' : (nouveau() ? 'Créer mon compte' : 'Me connecter') }}</button>
     </form>
     <button class="secondaire" (click)="nouveau.set(!nouveau()); erreur.set(null)">
