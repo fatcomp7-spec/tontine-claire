@@ -1,10 +1,10 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Evenement, FREQUENCES, calendrier, etatGroupe, libelle, releveMembre, tourEnCours } from '../../domaine/tontine';
+import { Evenement, FREQUENCES, kg, calendrier, etatGroupe, libelle, releveMembre, tourEnCours } from '../../domaine/tontine';
 import { depuisServeur, LigneServeur, messageErreur } from '../../services/api.service';
 import { AdminService, Ligne } from '../../services/admin.service';
-import { AdminNav, C, D, DH, F } from './outils';
+import { AdminNav, C, D, DH, F, N, T } from './outils';
 
 @Component({
   selector: 'app-admin-tontines',
@@ -20,11 +20,11 @@ import { AdminNav, C, D, DH, F } from './outils';
     </form>
     <button class="secondaire" (click)="admin.telecharger('/export/tontines.csv', 'tontines.csv')">⬇ Exporter (CSV)</button>
     @if (erreur()) { <div class="erreurs">{{ erreur() }}</div> }
-    <p class="discret">{{ lignes().length }} tontine(s)</p>
+    <p class="discret">{{ N(lignes().length, 'groupe') }}</p>
     <div class="carte"><ul class="liste">
       @for (t of lignes(); track t.id) {
-        <li><a [routerLink]="['/admin/tontines', t.id]"><strong>{{ t.genre === 'cooperative' ? '🌾' : '🤝' }} {{ t.nom }}</strong>{{ t.genre === 'cooperative' ? ' · ' + t.kgCollectes + ' kg collectés' : '' }}<br>
-          <span class="discret">{{ t.tresorierNom }} ({{ t.tresorierTelephone }}) · {{ t.nbMembres }} membres · {{ F(t.totalCotise) }} cotisés · {{ C(t.commission) }} · activité {{ D(t.derniereActivite) }}</span></a>
+        <li><a [routerLink]="['/admin/tontines', t.id]"><strong>{{ t.genre === 'cooperative' ? '🌾' : '🤝' }} {{ t.nom }}</strong>{{ t.genre === 'cooperative' ? ' · ' + K(t.kgCollectes) + ' collectés' : '' }}<br>
+          <span class="discret">{{ t.tresorierNom }} ({{ T(t.tresorierTelephone) }}) · {{ t.genre === 'cooperative' ? N(t.nbMembres, 'producteur') : N(t.nbMembres, 'membre') + ' · ' + F(t.totalCotise) + ' cotisés' }} · {{ C(t.commission) }} · activité {{ D(t.derniereActivite) }}</span></a>
           @if (t.statut === 'suspendu') { <span class="badge ko">Suspendue</span> } @else { <span class="badge ok">Active</span> }</li>
       } @empty { <li class="discret">Aucune tontine.</li> }
     </ul></div>
@@ -32,7 +32,7 @@ import { AdminNav, C, D, DH, F } from './outils';
 })
 export class AdminTontines {
   admin = inject(AdminService);
-  F = F; D = D; C = C;
+  F = F; D = D; C = C; T = T; N = N; K = (n: unknown) => kg(Number(n ?? 0));
   q = ''; statut = ''; activite = '';
   lignes = signal<Ligne[]>([]);
   erreur = signal<string | null>(null);
@@ -55,9 +55,9 @@ export class AdminTontines {
       <h1>{{ t.nom }}</h1>
       <div class="carte">
         @if (t.statut === 'suspendu') { <div class="ko">⛔ Suspendue{{ t.motifSuspension ? ' : ' + t.motifSuspension : '' }}</div> }
-        <div>Trésorier : <a [routerLink]="['/admin/utilisateurs', t.tresorierId]">{{ t.tresorierNom }}</a> ({{ t.tresorierTelephone }})</div>
+        <div>Trésorier : <a [routerLink]="['/admin/utilisateurs', t.tresorierId]">{{ t.tresorierNom }}</a> ({{ T(t.tresorierTelephone) }})</div>
         <div>{{ F(t.montant) }} par personne · {{ frequence() }} · créée le {{ D(t.creeLe) }}</div>
-        <div>{{ t.nbMembres }} membres · {{ t.nbCotisations }} cotisations ({{ t.nbAnnulations }} annulées) · {{ t.nbToursVerses }} tours versés</div>
+        <div>{{ N(t.nbMembres, 'membre') }} · {{ N(t.nbCotisations, 'cotisation') }} ({{ N(t.nbAnnulations, 'annulée') }}) · {{ N(t.nbToursVerses, 'tour versé', 'tours versés') }}</div>
         <div>Cotisé : <strong>{{ F(t.totalCotise) }}</strong> · Versé : <strong>{{ F(t.totalVerse) }}</strong> · Commissions : <strong>{{ F(t.totalCommissions) }}</strong></div>
         <div class="discret">Dernière activité {{ DH(t.derniereActivite) }}</div>
       </div>
@@ -112,7 +112,7 @@ export class AdminTontines {
         <h2>Membres</h2>
         <div class="carte"><ul class="liste">
           @for (m of membres(); track m.id) {
-            <li><span><strong>{{ m.nom }}</strong> <span class="discret">{{ m.tel }}</span><br><span class="discret">Versé {{ F(m.verse) }} · tour n°{{ m.tour }}</span></span>
+            <li><span><strong>{{ m.nom }}</strong> <span class="discret">{{ T(m.tel) }}</span><br><span class="discret">Versé {{ F(m.verse) }} · tour n°{{ m.tour }}</span></span>
               @if (m.retard) { <span class="badge ko">Retard</span> } @else { <span class="badge ok">À jour</span> }</li>
           }
         </ul></div>
@@ -127,7 +127,7 @@ export class AdminTontines {
 export class AdminTontine {
   admin = inject(AdminService);
   id = input.required<string>();
-  F = F; D = D; DH = DH; C = C;
+  F = F; D = D; DH = DH; C = C; T = T; N = N;
   superAdmin = this.admin.estSuperAdmin();
   t = signal<Ligne | null>(null);
   journal = signal<Evenement[]>([]);

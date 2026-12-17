@@ -80,6 +80,18 @@ cd .claude/skills/run-tontine-claire && node coop.mjs
 Creates a cooperative (Sésame, Karité), 2 producers, prices, a weighing, a payment, then screenshots
 `c01-nouvelle-coop` … `c10-accueil` (incl. the partner report) and checks the 7 events reached the API.
 
+Admin area and member read-only links (`/#/admin/...`, `/#/voir/<id>/<jeton>`):
+
+```bash
+cd .claude/skills/run-tontine-claire && node admin.mjs
+```
+
+Logs in as super admin `70000001` (needs `SUPER_ADMIN_TELEPHONE=70000001` on the API; the account is created on
+the first run, then reused with PIN `2468`), seeds a tontine and a cooperative, screenshots every admin page on a
+1280-px screen (`a01` … `a09`) plus the dashboard on a phone (`a10`), then opens both consultation links in a
+browser with no account (`v01`, `v02`) and a fake link (`v03`, must say « Lien invalide »).
+Expected console errors: one `409` (account already exists, the script then logs in) and two `404` (fake links).
+
 To cover another page, copy a block in `driver.mjs` — every page is reachable from the group page buttons
 (Cotisation, Membres, Tours, Historique, Retards, Caisse et prêts, Règlement).
 

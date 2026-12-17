@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { messageErreur } from '../../services/api.service';
 import { AdminService, Ligne } from '../../services/admin.service';
-import { AdminNav, F } from './outils';
+import { AdminNav, F, N } from './outils';
 
 @Component({
   selector: 'app-admin-tdb',
@@ -24,7 +24,7 @@ import { AdminNav, F } from './outils';
       <h2>Activité des 30 derniers jours</h2>
       <div class="carte histogramme" [attr.aria-label]="'Cotisations par jour'">
         @for (j of d.activite30j; track j.jour) {
-          <div class="colonne" [title]="j.jour + ' : ' + j.cotisations + ' cotisation(s), ' + F(j.montant)">
+          <div class="colonne" [title]="j.jour + ' : ' + j.cotisations + ' ' + (j.cotisations > 1 ? 'cotisations' : 'cotisation') + ', ' + F(j.montant)">
             <div class="baton" [style.height.%]="hauteur(j.cotisations)"></div>
           </div>
         }
@@ -37,14 +37,14 @@ import { AdminNav, F } from './outils';
       </ul></div>
       <h2>Tontines les plus actives</h2>
       <div class="carte"><ul class="liste">
-        @for (t of d.topTontines; track t.id) { <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><span>{{ t.nbMembres }} membres · <strong>{{ F(t.totalCotise) }}</strong></span></li> }
+        @for (t of d.topTontines; track t.id) { <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><span>{{ N(t.nbMembres, 'membre') }} · <strong>{{ F(t.totalCotise) }}</strong></span></li> }
       </ul></div>
     }
   `,
 })
 export class AdminTableauDeBord {
   private admin = inject(AdminService);
-  F = F;
+  F = F; N = N;
   modes: Record<string, string> = { especes: 'Espèces', orange: 'Orange Money', moov: 'Moov Money', autre: 'Autre' };
   d = signal<Ligne | null>(null);
   erreur = signal<string | null>(null);
