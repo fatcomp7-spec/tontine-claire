@@ -14,9 +14,14 @@ import { StockageService } from '../services/stockage.service';
       <a class="carte lien-carte" [routerLink]="[g.coop ? '/c' : '/g', g.id]">
         <div class="titre-carte">{{ g.coop ? '🌾' : '🤝' }} {{ g.nom }}</div>
         <div class="discret">{{ g.detail }}</div>
+        @if (g.tour; as t) {
+          <div class="ligne-tour">Tour {{ t.numero }} · {{ t.beneficiaire.nom }} : <strong>{{ fcfa(t.collecte) }}</strong> / {{ fcfa(t.pot) }}</div>
+          <div class="barre petite" aria-hidden="true"><div [style.width.%]="t.pot ? (t.collecte / t.pot) * 100 : 0"></div></div>
+        }
       </a>
     } @empty {
-      <p class="discret">Aucun groupe pour l'instant.</p>
+      <div class="carte vide"><p><span aria-hidden="true">📒</span> Aucun groupe pour l'instant.</p>
+        <p class="discret">Créez le premier : une tontine (montant, date du premier tour) ou une coopérative (produits collectés). Les membres viennent ensuite.</p></div>
     }
     <a class="bouton" routerLink="/nouveau">➕ Nouvelle tontine ou coopérative</a>
 
@@ -51,10 +56,10 @@ export class Accueil {
     return this.service.ids().map((id) => {
       const j = this.service.journal(id);
       const c = etatCooperative(j);
-      if (c) return { id, coop: true, nom: c.nom, detail: `Coopérative · ${c.producteurs.length} producteurs · ${c.produits.join(', ')}` };
+      if (c) return { id, coop: true, tour: null, nom: c.nom, detail: `Coopérative · ${c.producteurs.length} producteurs · ${c.produits.join(', ')}` };
       const e = this.service.etat(id);
-      return { id, coop: false, nom: e.groupe?.nom ?? '?',
-        detail: `${e.membres.length} membres · ${fcfa(e.groupe?.montant ?? 0)} ${e.groupe ? FREQUENCES[e.groupe.frequence].label.toLowerCase() : ''}` };
+      return { id, coop: false, tour: tourEnCours(e), nom: e.groupe?.nom ?? '?',
+        detail: `${e.membres.length} ${e.membres.length > 1 ? 'membres' : 'membre'} · ${fcfa(e.groupe?.montant ?? 0)} ${e.groupe ? FREQUENCES[e.groupe.frequence].label.toLowerCase() : ''}` };
     });
   });
 

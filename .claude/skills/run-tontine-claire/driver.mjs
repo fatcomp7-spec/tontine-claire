@@ -27,7 +27,7 @@ const shot = async (nom) => { const f = `${out}/${nom}.png`; await page.screensh
 
 try {
   await page.goto(base);
-  await page.getByRole('heading', { name: 'Mes tontines' }).waitFor({ timeout: 60000 });
+  await page.getByRole('heading', { name: /Mes (groupes|tontines)/ }).waitFor({ timeout: 60000 });
   await shot('01-accueil');
 
   // Account (phone + PIN). Default form mode is "Créer un compte".
