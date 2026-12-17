@@ -35,6 +35,7 @@ import { StockageService } from '../services/stockage.service';
         <div class="carte"><div class="discret">Prêt du {{ dateFr(p.date) }}</div>
           <div>{{ fcfa(p.rembourse) }} remboursés sur {{ fcfa(p.du) }} · <strong>reste {{ fcfa(p.reste) }}</strong> · échéance {{ dateFr(p.echeance) }}</div></div>
       }
+      <a class="bouton secondaire" [routerLink]="['/g', gid(), 'm', mid(), 'annuel']">📄 Relevé de l'année (PDF)</a>
       <h2>Envoyer le relevé</h2>
       @if (tel()) {
         <a class="bouton" [href]="lienSms()">✉️ Par SMS</a>

@@ -29,6 +29,19 @@ export class GroupesService {
     return gid;
   }
 
+  /** Cycle suivant : nouveau groupe, mêmes membres dans le même ordre, même montant, même rythme et même règlement. */
+  nouveauCycle(ancien: string, debut: string): string {
+    const e = this.etat(ancien);
+    const g = e.groupe!;
+    const m = /^(.*) \(cycle (\d+)\)$/.exec(g.nom);
+    const nom = m ? `${m[1]} (cycle ${Number(m[2]) + 1})` : `${g.nom} (cycle 2)`;
+    const gid = this.creer(nom, g.montant, g.frequence, debut);
+    for (const x of e.membres) this.ajouter(gid, { type: 'membre_ajoute', membreId: nouvelId('m'), nom: x.nom, tel: x.tel });
+    const r = e.reglement;
+    if (r.penalite || r.delaiGraceJours || r.texte) this.ajouter(gid, { type: 'reglement_fixe', delaiGraceJours: r.delaiGraceJours, penalite: r.penalite, texte: r.texte });
+    return gid;
+  }
+
   creerCooperative(nom: string, produits: string[]): string {
     const gid = nouvelId('g');
     this.ajouter(gid, { type: 'groupe_cree', genre: 'cooperative', nom, produits });

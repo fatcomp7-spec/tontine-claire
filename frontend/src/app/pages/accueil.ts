@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { FREQUENCES, fcfa, telAffiche, tourEnCours } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
 import { etatCooperative } from '../domaine/cooperative';
+import { resumeGroupes } from '../domaine/stats';
 import { StockageService } from '../services/stockage.service';
 import { AvisService } from '../services/avis.service';
 import { RappelsService } from '../services/rappels.service';
@@ -12,6 +13,13 @@ import { RappelsService } from '../services/rappels.service';
   imports: [RouterLink],
   template: `
     <h1>Mes groupes</h1>
+    @if (resume(); as r) {
+      <div class="carte resume" aria-label="Résumé de tous mes groupes">
+        <div><strong>{{ r.tontines + r.cooperatives }}</strong><span>groupe{{ r.tontines + r.cooperatives > 1 ? 's' : '' }}</span></div>
+        <div><strong>{{ fcfa(r.collecteMois) }}</strong><span>collectés ce mois</span></div>
+        <div><strong [class.ko]="r.retards">{{ r.retards }}</strong><span>en retard</span></div>
+      </div>
+    }
     @if (rappels.echeances().length) {
       <section class="carte echeances" aria-labelledby="titre-echeances">
         <h2 id="titre-echeances" class="sans-marge">⏰ Échéances proches</h2>
@@ -79,6 +87,14 @@ export class Accueil {
   }
 
   fcfa = fcfa; telAffiche = telAffiche;
+  resume = computed(() => {
+    this.service.version();
+    const ids = this.service.ids();
+    if (ids.length < 2) return null; // utile seulement avec plusieurs groupes
+    const coops = ids.filter((id) => etatCooperative(this.service.journal(id))).length;
+    const tontines = ids.map((id) => this.service.etat(id)).filter((e) => e.groupe);
+    return resumeGroupes(tontines, coops);
+  });
   session = computed(() => (this.service.version(), this.service.session()));
   groupes = computed(() => {
     this.service.version();

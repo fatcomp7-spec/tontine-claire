@@ -102,6 +102,14 @@ cd .claude/skills/run-tontine-claire && node quotidien.mjs
 
 Screenshots `q01-recherche` … `q07-historique`; checks the new event types reached the API.
 
+Statistics and documents (stats + chart, CSV export, certificate, yearly statement, cycle report, new cycle, home summary):
+
+```bash
+cd .claude/skills/run-tontine-claire && node documents.mjs
+```
+
+Screenshots `d01-attestation` … `d06-accueil-resume`; it reads the downloaded CSV to check its rows.
+
 **Domain tests without Vite.** `ng test` cannot start on this PC (Application Control blocks Vite's rolldown binding).
 The pure rules in `frontend/src/app/domaine/*.spec.ts` run with esbuild and a tiny vitest stand-in:
 

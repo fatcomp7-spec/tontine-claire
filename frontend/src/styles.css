@@ -149,3 +149,23 @@ textarea { width: 100%; padding: 10px 12px; font-size: 18px; border: 2px solid #
 .carte.echeances { border-left: 6px solid var(--safran); background: #fff8e6; }
 .carte.echeances .liste a { display: block; }
 .liste li.note { border-top: none; padding-top: 0; font-style: italic; }
+
+/* Lot B : statistiques et documents */
+.grille .bouton.c-stats { background: #6d28d9; box-shadow: 0 3px 0 #4c1d95; }
+.grille .bouton.c-bilan { background: #9a3412; box-shadow: 0 3px 0 #6c2410; }
+.graphique { margin: 0; overflow-x: auto; }
+.graphique svg { display: block; min-width: 100%; height: 150px; }
+.graphique .fond-barre { fill: var(--primaire-clair); }
+.graphique .barre-collecte { fill: var(--safran); background: var(--safran); }
+.graphique .barre-versee { fill: var(--succes); background: var(--succes); }
+.graphique text { font-size: 11px; fill: var(--gris); }
+.pastille { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+.document table, .rapport table { width: 100%; border-collapse: collapse; }
+.document th, .document td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--bord); }
+td.nombre, th.nombre { text-align: right; white-space: nowrap; }
+.resume { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+.resume strong { display: block; font-size: 20px; color: var(--primaire-fonce); }
+.resume span { font-size: 13px; color: var(--gris); }
+@media print { .document { box-shadow: none; border: none; } }
+.tuiles .gros { font-size: 24px; }
+.nowrap { white-space: nowrap; }

@@ -37,6 +37,8 @@ import { GroupesService } from '../services/groupes.service';
         <a class="bouton c-historique" [routerLink]="['/g', gid(), 'journal']"><span aria-hidden="true">📖</span>Historique</a>
         <a class="bouton c-retards" [routerLink]="['/g', gid(), 'retards']"><span aria-hidden="true">⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
         <a class="bouton c-caisse" [routerLink]="['/g', gid(), 'caisse']"><span aria-hidden="true">🏦</span>Caisse et prêts</a>
+        <a class="bouton c-stats" [routerLink]="['/g', gid(), 'stats']"><span aria-hidden="true">📊</span>Statistiques</a>
+        <a class="bouton c-bilan" [routerLink]="['/g', gid(), 'bilan']"><span aria-hidden="true">🧾</span>Bilan du cycle</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>

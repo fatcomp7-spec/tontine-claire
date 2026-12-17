@@ -28,6 +28,7 @@ import { GroupesService } from '../services/groupes.service';
         @if (t.versement; as v) {
           <div class="ok">✅ Versé le {{ dateFr(v.date) }} : {{ fcfa(v.net) }} ({{ modes[v.mode] }}{{ v.ref ? ' · ' + v.ref : '' }})</div>
           @if (v.commission) { <div class="discret">Collecte {{ fcfa(v.montant) }} − commission {{ fcfa(v.commission) }}</div> }
+          <a class="bouton secondaire" [routerLink]="['/g', gid(), 'attestation', t.numero]">📄 Attestation de versement</a>
         } @else if (ouvert() === t.numero) {
           <form (ngSubmit)="verser(t)">
             <fieldset><legend>Comment {{ t.beneficiaire.nom }} a reçu l'argent ?</legend>
