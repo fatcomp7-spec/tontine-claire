@@ -35,6 +35,12 @@ export class GroupesService {
     return gid;
   }
 
+  creerEpargne(nom: string, valeurPart: number, partsMax: number, fondsSocial: number, tauxPret: number): string {
+    const gid = nouvelId('g');
+    this.ajouter(gid, { type: 'groupe_cree', genre: 'epargne', nom, valeurPart, partsMax, fondsSocial, tauxPret });
+    return gid;
+  }
+
   ajouter(gid: string, e: NouvelEvenement) {
     this.stockage.ajouter(gid, evenement(e));
     void this.synchroniser(gid);

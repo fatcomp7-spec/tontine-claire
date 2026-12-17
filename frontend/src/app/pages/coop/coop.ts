@@ -41,6 +41,7 @@ abstract class PageCoop {
         <a class="bouton" [routerLink]="['/c', gid(), 'prix']"><span>🏷️</span>Prix au kg</a>
         <a class="bouton" [routerLink]="['/c', gid(), 'journal']"><span>📖</span>Historique</a>
       </div>
+      <a class="bouton secondaire" [routerLink]="['/reunions', gid()]">📋 Réunions et présence</a>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
       <h2>Par produit</h2>
       <div class="carte"><ul class="liste">
