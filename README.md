@@ -14,6 +14,11 @@ Pensé pour le Burkina Faso : petits écrans, réseau faible, utilisateurs parfo
 4. Relevé de chaque membre, envoyé par SMS ou WhatsApp en un clic.
 5. Historique complet : **rien ne s'efface**. Une erreur se corrige par une annulation avec motif, visible de tous.
 6. Compte trésorier par **numéro de téléphone + code PIN** (pas de SMS payant) : sauvegarde en ligne et récupération sur un autre téléphone.
+9. **Règlement du groupe** : délai de grâce, pénalité par retard, règles écrites, visibles des membres.
+10. **Pénalités de retard** calculées automatiquement (impayé ou payé après la date limite), encaissement dans la caisse.
+11. **Retards et rappels** : liste des membres à relancer, message de rappel prêt à envoyer par SMS ou WhatsApp.
+12. **Reçu de cotisation** numéroté, envoyé au membre par SMS ou WhatsApp juste après la saisie.
+13. **Caisse du groupe et prêts internes** : apports, dépenses, prêts avec ou sans intérêt, remboursements partiels, échéances dépassées signalées.
 8. **Espace d'administration** (34 fonctionnalités) et **commissions par tontine** : voir [docs/ADMIN.md](docs/ADMIN.md).
 7. **Lien de consultation** partagé sur WhatsApp : chaque membre voit les comptes et l'historique, sans compte et sans rien pouvoir modifier. Le lien peut être remplacé s'il a trop circulé.
 

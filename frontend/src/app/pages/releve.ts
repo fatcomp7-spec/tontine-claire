@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MODES, dateFr, fcfa, releveMembre, texteReleve } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
+import { penalitesMembre } from '../domaine/regles';
 import { StockageService } from '../services/stockage.service';
 
 @Component({
@@ -23,6 +24,14 @@ import { StockageService } from '../services/stockage.service';
           <div><strong>Tour {{ t.numero }}</strong> le {{ dateFr(t.date) }} · {{ fcfa(t.pot) }}</div>
           @if (r.recu) { <div class="ok">✅ Reçu le {{ dateFr(r.recu.date) }} : {{ fcfa(r.recu.net) }}</div> }
         </div>
+      }
+      @if (pen().due || pen().payee) {
+        <div class="carte"><div class="discret">Pénalités de retard</div>
+          <div>Dues {{ fcfa(pen().due) }} · payées {{ fcfa(pen().payee) }} · <strong [class.ko]="pen().reste">reste {{ fcfa(pen().reste) }}</strong></div></div>
+      }
+      @for (p of prets(); track p.id) {
+        <div class="carte"><div class="discret">Prêt du {{ dateFr(p.date) }}</div>
+          <div>{{ fcfa(p.rembourse) }} remboursés sur {{ fcfa(p.du) }} · <strong>reste {{ fcfa(p.reste) }}</strong> · échéance {{ dateFr(p.echeance) }}</div></div>
       }
       <h2>Envoyer le relevé</h2>
       @if (tel()) {
@@ -49,12 +58,15 @@ export class Releve {
 
   etat = computed(() => (this.service.version(), this.service.etat(this.gid())));
   r = computed(() => releveMembre(this.etat(), this.mid()));
+  pen = computed(() => penalitesMembre(this.etat(), this.mid()));
+  prets = computed(() => this.etat().prets.filter((p) => p.membreId === this.mid() && p.reste > 0));
   cotisations = computed(() => { const r = this.r(); return r ? [...r.cotisations, ...r.annulees].sort((a, b) => a.date.localeCompare(b.date)) : []; });
   tel = computed(() => this.r()?.membre.tel.replace(/\D/g, '') ?? '');
   texte = computed(() => {
     const jeton = this.stockage.jetonLien(this.gid());
     const lien = jeton ? `${location.origin}${location.pathname}#/voir/${this.gid()}/${jeton}` : undefined;
-    return texteReleve(this.etat(), this.r()!, lien);
+    const reste = this.pen().reste;
+    return texteReleve(this.etat(), this.r()!, lien) + (reste ? `\nPenalites: ${fcfa(reste)}` : '');
   });
   lienSms = computed(() => `sms:${this.tel()}?body=${encodeURIComponent(this.texte())}`);
   // Numéro burkinabè à 8 chiffres : on ajoute l'indicatif +226 pour WhatsApp.

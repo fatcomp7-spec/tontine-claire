@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Evenement, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours } from '../domaine/tontine';
 import { ApiService } from '../services/api.service';
+import { penalitesMembre, pretsEnCours, soldeCaisse } from '../domaine/regles';
 import { StockageService } from '../services/stockage.service';
 
 /** Page en lecture seule pour les membres, ouverte depuis le lien de consultation. */
@@ -26,10 +27,24 @@ import { StockageService } from '../services/stockage.service';
         </div>
       }
       <p class="discret">Commission de la plateforme : {{ commission() }}</p>
+      @if (etat().reglement.penalite || etat().reglement.texte) {
+        <h2>Règlement</h2>
+        <div class="carte">
+          @if (etat().reglement.penalite) { <div>Pénalité de {{ fcfa(etat().reglement.penalite) }} par retard, après {{ etat().reglement.delaiGraceJours }} jour(s) de grâce.</div> }
+          @if (etat().reglement.texte) { <div class="discret">{{ etat().reglement.texte }}</div> }
+        </div>
+      }
+      @if (etat().caisse.length) {
+        <h2>Caisse du groupe : {{ fcfa(solde()) }}</h2>
+        <div class="carte"><ul class="liste">
+          @for (p of prets(); track p.id) { <li><span>Prêt à {{ nomDe(p.membreId) }}<br><span class="discret">échéance {{ dateFr(p.echeance) }}</span></span><span>reste {{ fcfa(p.reste) }}</span></li> }
+          @empty { <li class="discret">Aucun prêt en cours.</li> }
+        </ul></div>
+      }
       <h2>Membres</h2>
       <div class="carte"><ul class="liste">
         @for (m of membres(); track m.id) {
-          <li><span><strong>{{ m.nom }}</strong><br><span class="discret">Versé {{ fcfa(m.verse) }} · son tour : n°{{ m.tour }} le {{ dateFr(m.date) }}</span></span>
+          <li><span><strong>{{ m.nom }}</strong><br><span class="discret">Versé {{ fcfa(m.verse) }} · son tour : n°{{ m.tour }} le {{ dateFr(m.date) }}{{ m.penalites ? ' · pénalités ' + fcfa(m.penalites) : '' }}</span></span>
             @if (m.retard) { <span class="badge ko">Retard</span> } @else { <span class="badge ok">À jour</span> }</li>
         }
       </ul></div>
@@ -58,7 +73,8 @@ export class Vue {
   commission = computed(() => texteCommission(this.etat().commission).toLowerCase());
   membres = computed(() => this.etat().membres.map((m) => {
     const r = releveMembre(this.etat(), m.id)!;
-    return { id: m.id, nom: m.nom, verse: r.totalVerse, tour: r.sonTour!.numero, date: r.sonTour!.date, retard: r.toursEnRetard.length > 0 };
+    return { id: m.id, nom: m.nom, verse: r.totalVerse, tour: r.sonTour!.numero, date: r.sonTour!.date, retard: r.toursEnRetard.length > 0,
+      penalites: penalitesMembre(this.etat(), m.id).reste };
   }));
   historique = computed(() => {
     const e = this.etat();
@@ -68,6 +84,9 @@ export class Vue {
       annulee: ev.type === 'cotisation' && !!e.cotisations.find((c) => c.id === ev.cotisationId)?.annulee,
     }));
   });
+  solde = computed(() => soldeCaisse(this.etat()));
+  prets = computed(() => pretsEnCours(this.etat()));
+  nomDe = (id: string) => this.etat().membres.find((m) => m.id === id)?.nom ?? '?';
   noms = (l: { nom: string }[]) => l.map((m) => m.nom).join(', ');
 
   async ngOnInit() {

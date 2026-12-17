@@ -39,7 +39,23 @@ export type Evenement = Base & (
   | { type: 'tour_verse'; tour: number; montant: number; mode: Mode; ref: string; commission?: number }
   | ({ type: 'commission_fixee' } & RegleCommission)
   | { type: 'tresorier_change'; nom: string; par?: string }
+  | { type: 'reglement_fixe'; delaiGraceJours: number; penalite: number; texte: string }
+  | { type: 'penalite_payee'; penaliteId: string; membreId: string; montant: number; mode: Mode; ref: string }
+  | { type: 'pret_accorde'; pretId: string; membreId: string; montant: number; taux: number; echeance: string; mode: Mode; ref: string }
+  | { type: 'remboursement'; remboursementId: string; pretId: string; montant: number; mode: Mode; ref: string }
+  | { type: 'caisse_mouvement'; mouvementId: string; sens: 'entree' | 'sortie'; montant: number; motif: string }
 );
+
+/** Règles décidées par le groupe. La pénalité s'applique aux tours dont la date est postérieure au règlement. */
+export interface Reglement { delaiGraceJours: number; penalite: number; texte: string; depuis: string }
+export const SANS_REGLEMENT: Reglement = { delaiGraceJours: 0, penalite: 0, texte: '', depuis: '9999-12-31' };
+
+export interface Pret {
+  id: string; membreId: string; montant: number; taux: number; echeance: string; date: string;
+  /** Montant à rembourser : capital + intérêt simple (taux en %). */
+  du: number; rembourse: number; reste: number;
+}
+export interface MouvementCaisse { date: string; sens: 'entree' | 'sortie'; montant: number; motif: string }
 type SansBase<T> = T extends unknown ? Omit<T, 'id' | 'date'> : never;
 export type NouvelEvenement = SansBase<Evenement>;
 
@@ -50,7 +66,11 @@ export interface Cotisation {
   annulee: { motif: string; date: string } | null;
 }
 export interface Versement { tour: number; montant: number; commission: number; net: number; mode: Mode; ref: string; date: string }
-export interface Etat { groupe: Groupe | null; membres: Membre[]; cotisations: Cotisation[]; versements: Versement[]; commission: RegleCommission; erreurs: string[] }
+export interface Etat {
+  groupe: Groupe | null; membres: Membre[]; cotisations: Cotisation[]; versements: Versement[]; commission: RegleCommission;
+  reglement: Reglement; penalitesPayees: { id: string; membreId: string; montant: number; date: string; mode: Mode; ref: string }[];
+  prets: Pret[]; caisse: MouvementCaisse[]; erreurs: string[];
+}
 export interface Tour {
   numero: number; date: string; beneficiaire: Membre; pot: number; collecte: number; manquants: Membre[]; versement: Versement | null;
   /** Commission qui serait prélevée si le tour était versé maintenant (règle en vigueur). */
@@ -80,7 +100,8 @@ export function evenement(e: NouvelEvenement, date = new Date()): Evenement {
 }
 
 export function etatGroupe(journal: readonly Evenement[]): Etat {
-  const etat: Etat = { groupe: null, membres: [], cotisations: [], versements: [], commission: SANS_COMMISSION, erreurs: [] };
+  const etat: Etat = { groupe: null, membres: [], cotisations: [], versements: [], commission: SANS_COMMISSION,
+    reglement: SANS_REGLEMENT, penalitesPayees: [], prets: [], caisse: [], erreurs: [] };
   for (const ev of journal) {
     switch (ev.type) {
       case 'groupe_cree':
@@ -118,12 +139,39 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
         break;
       case 'tresorier_change':
         break;
+      case 'reglement_fixe':
+        etat.reglement = { delaiGraceJours: ev.delaiGraceJours, penalite: ev.penalite, texte: ev.texte,
+          depuis: etat.reglement.depuis !== SANS_REGLEMENT.depuis && etat.reglement.penalite > 0 ? etat.reglement.depuis : ev.date.slice(0, 10) };
+        break;
+      case 'penalite_payee':
+        etat.penalitesPayees.push({ id: ev.penaliteId, membreId: ev.membreId, montant: ev.montant, date: ev.date, mode: ev.mode, ref: ev.ref || '' });
+        etat.caisse.push({ date: ev.date, sens: 'entree', montant: ev.montant, motif: `Pénalité de ${nomDe(etat, ev.membreId)}` });
+        break;
+      case 'pret_accorde': {
+        const du = Math.round(ev.montant * (1 + ev.taux / 100));
+        etat.prets.push({ id: ev.pretId, membreId: ev.membreId, montant: ev.montant, taux: ev.taux, echeance: ev.echeance, date: ev.date, du, rembourse: 0, reste: du });
+        etat.caisse.push({ date: ev.date, sens: 'sortie', montant: ev.montant, motif: `Prêt à ${nomDe(etat, ev.membreId)}` });
+        break;
+      }
+      case 'remboursement': {
+        const p = etat.prets.find((x) => x.id === ev.pretId);
+        if (!p) { etat.erreurs.push(`Remboursement ignoré (${ev.id}) : prêt inconnu.`); break; }
+        p.rembourse += ev.montant;
+        p.reste = Math.max(0, p.du - p.rembourse);
+        etat.caisse.push({ date: ev.date, sens: 'entree', montant: ev.montant, motif: `Remboursement de ${nomDe(etat, p.membreId)}` });
+        break;
+      }
+      case 'caisse_mouvement':
+        etat.caisse.push({ date: ev.date, sens: ev.sens, montant: ev.montant, motif: ev.motif });
+        break;
       default:
         etat.erreurs.push(`Événement inconnu : ${(ev as Evenement).type}`);
     }
   }
   return etat;
 }
+
+function nomDe(etat: Etat, id: string) { return etat.membres.find((m) => m.id === id)?.nom ?? '?'; }
 
 export function ajouterPeriode(dateIso: string, frequence: Frequence, n: number): string {
   const [a, m, j] = dateIso.split('-').map(Number);
@@ -165,6 +213,11 @@ export function calendrier(etat: Etat): Tour[] {
       commissionPrevue: calculerCommission(etat.commission, payes.reduce((s, c) => s + c.montant, 0), payes.length),
     };
   });
+}
+
+export function ajouterJours(dateIso: string, n: number): string {
+  const [a, m, j] = dateIso.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, j + n)).toISOString().slice(0, 10);
 }
 
 export const aujourdhui = () => new Date().toISOString().slice(0, 10);
@@ -252,5 +305,10 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
     case 'tour_verse': return `Tour ${e.tour} versé : ${fcfa(e.montant - (e.commission ?? 0))}${e.commission ? ` (collecte ${fcfa(e.montant)} − commission ${fcfa(e.commission)})` : ''} · ${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''}`;
     case 'commission_fixee': return `Commission fixée par ${e.par ?? 'la plateforme'} : ${texteCommission(e).toLowerCase()}${e.motif ? ` (${e.motif})` : ''}`;
     case 'tresorier_change': return `Nouveau trésorier : ${e.nom}`;
+    case 'reglement_fixe': return `Règlement : ${e.penalite ? `pénalité de ${fcfa(e.penalite)} par retard après ${e.delaiGraceJours} jour(s) de grâce` : 'pas de pénalité de retard'}${e.texte ? ' · ' + e.texte : ''}`;
+    case 'penalite_payee': return `Pénalité payée par ${nomMembre(e.membreId)} : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
+    case 'pret_accorde': return `Prêt à ${nomMembre(e.membreId)} : ${fcfa(e.montant)}${e.taux ? ` à ${e.taux} %` : ' sans intérêt'}, à rembourser avant le ${dateFr(e.echeance)}`;
+    case 'remboursement': return `Remboursement de prêt : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
+    case 'caisse_mouvement': return `Caisse : ${e.sens === 'entree' ? 'entrée' : 'sortie'} de ${fcfa(e.montant)} · ${e.motif}`;
   }
 }

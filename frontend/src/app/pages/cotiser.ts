@@ -64,7 +64,8 @@ export class Cotiser {
     const pb = verifierCotisation(this.etat(), saisie);
     this.erreurs.set(pb);
     if (pb.length) return;
-    this.service.ajouter(this.gid(), { type: 'cotisation', cotisationId: nouvelId('c'), ...saisie });
-    this.router.navigate(['/g', this.gid()]);
+    const cotisationId = nouvelId('c');
+    this.service.ajouter(this.gid(), { type: 'cotisation', cotisationId, ...saisie });
+    this.router.navigate(['/g', this.gid(), 'recu', cotisationId]);
   }
 }
