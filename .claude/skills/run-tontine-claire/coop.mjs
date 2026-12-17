@@ -72,6 +72,8 @@ try {
   await page.getByRole('heading', { name: 'Mariam Sawadogo' }).waitFor();
   await page.fill('#m', '20000');
   await page.getByRole('button', { name: /Enregistrer le paiement/ }).click();
+  await page.getByRole('heading', { name: /Paiement enregistré/ }).waitFor(); // payment slip, to send to the producer
+  await page.getByRole('link', { name: /Retour au producteur/ }).click();
   await page.getByText(/Paiements/).first().waitFor();
   await shot('c06-producteur');
 

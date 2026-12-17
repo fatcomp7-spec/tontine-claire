@@ -13,6 +13,8 @@ export class GroupesService {
   private stockage = inject(StockageService);
   private api = inject(ApiService);
   private enCours = new Set<string>();
+  /** Groupes modifiés pendant un envoi : on renvoie dès que l'envoi en cours se termine. */
+  private aRelancer = new Set<string>();
   readonly derniereErreur = signal<string | null>(null);
 
   readonly version = this.stockage.version;
@@ -54,7 +56,8 @@ export class GroupesService {
   }
 
   async synchroniser(gid: string): Promise<void> {
-    if (!this.session() || this.enCours.has(gid) || !navigator.onLine) return;
+    if (!this.session() || !navigator.onLine) return;
+    if (this.enCours.has(gid)) { this.aRelancer.add(gid); return; }
     this.enCours.add(gid);
     try {
       // 1. Envoyer ce qui manque au serveur, par paquets de 200 pour les connexions lentes.
@@ -76,6 +79,7 @@ export class GroupesService {
       }
     } finally {
       this.enCours.delete(gid);
+      if (this.aRelancer.delete(gid) && this.stockage.enAttente(gid).length) void this.synchroniser(gid);
     }
   }
 

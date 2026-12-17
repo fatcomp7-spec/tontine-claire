@@ -110,6 +110,14 @@ cd .claude/skills/run-tontine-claire && node documents.mjs
 
 Screenshots `d01-attestation` … `d06-accueil-resume`; it reads the downloaded CSV to check its rows.
 
+Cooperative advanced features (search, advance, payment slip, stock + sale with margin, price curve, villages, campaign goals):
+
+```bash
+cd .claude/skills/run-tontine-claire && node coop-plus.mjs
+```
+
+Screenshots `k01-recherche` … `k07-tableau-objectifs`.
+
 **Domain tests without Vite.** `ng test` cannot start on this PC (Application Control blocks Vite's rolldown binding).
 The pure rules in `frontend/src/app/domaine/*.spec.ts` run with esbuild and a tiny vitest stand-in:
 

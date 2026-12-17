@@ -57,6 +57,10 @@ export const routes: Routes = [
   { path: 'c/:gid/producteurs', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopProducteurs) },
   { path: 'c/:gid/p/:pid', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopProducteur) },
   { path: 'c/:gid/prix', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopPrix) },
+  { path: 'c/:gid/ventes', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopVentes) },
+  { path: 'c/:gid/villages', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopVillages) },
+  { path: 'c/:gid/campagne', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopCampagne) },
+  { path: 'c/:gid/paiement/:ppid', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopBonPaiement) },
   { path: 'c/:gid/journal', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopJournal) },
   { path: '**', redirectTo: '' },
 ];

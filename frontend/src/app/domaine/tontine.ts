@@ -54,6 +54,10 @@ export type Evenement = Base & (
   | { type: 'collecte'; collecteId: string; producteurId: string; produit: string; qualite: Qualite; poidsKg: number; prixKg: number }
   | { type: 'collecte_annulee'; collecteId: string; motif: string }
   | { type: 'paiement_producteur'; paiementId: string; producteurId: string; montant: number; mode: Mode; ref: string }
+  | { type: 'avance_producteur'; avanceId: string; producteurId: string; montant: number; motif: string; mode: Mode; ref: string }
+  | { type: 'vente'; venteId: string; acheteur: string; produit: string; poidsKg: number; prixKg: number; mode: Mode; ref: string }
+  | { type: 'objectif_fixe'; produit: string; kg: number }
+  | { type: 'campagne_ouverte'; nom: string }
 );
 export type Qualite = 'A' | 'B' | 'C';
 
@@ -122,6 +126,7 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
         etat.groupe = { nom: ev.nom, montant: ev.montant, frequence: ev.frequence, debut: ev.debut, creeLe: ev.date };
         break;
       case 'prix_fixe': case 'collecte': case 'collecte_annulee': case 'paiement_producteur':
+      case 'avance_producteur': case 'vente': case 'objectif_fixe': case 'campagne_ouverte':
         break;
       case 'membre_ajoute':
         etat.membres.push({ id: ev.membreId, nom: ev.nom, tel: ev.tel || '' });
@@ -383,6 +388,10 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
     case 'collecte': return `Collecte de ${nomMembre(e.producteurId)} : ${kg(e.poidsKg)} de ${e.produit} (qualité ${e.qualite}) à ${fcfa(e.prixKg)}/kg = ${fcfa(Math.round(e.poidsKg * e.prixKg))}`;
     case 'collecte_annulee': return `Collecte annulée. Motif : ${e.motif}`;
     case 'paiement_producteur': return `Paiement à ${nomMembre(e.producteurId)} : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
+    case 'avance_producteur': return `Avance à ${nomMembre(e.producteurId)} : ${fcfa(e.montant)} (${e.motif}) · ${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''}`;
+    case 'vente': return `Vente à ${e.acheteur} : ${kg(e.poidsKg)} de ${e.produit} à ${fcfa(e.prixKg)}/kg = ${fcfa(Math.round(e.poidsKg * e.prixKg))} · ${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''}`;
+    case 'objectif_fixe': return `Objectif de collecte : ${kg(e.kg)} de ${e.produit}`;
+    case 'campagne_ouverte': return `Nouvelle campagne : ${e.nom}`;
     case 'caisse_mouvement': return `Caisse : ${e.sens === 'entree' ? 'entrée' : 'sortie'} de ${fcfa(e.montant)} · ${e.motif}`;
   }
 }

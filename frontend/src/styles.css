@@ -169,3 +169,11 @@ td.nombre, th.nombre { text-align: right; white-space: nowrap; }
 @media print { .document { box-shadow: none; border: none; } }
 .tuiles .gros { font-size: 24px; }
 .nowrap { white-space: nowrap; }
+
+/* Lot C : coopérative */
+.carte.objectif { padding-top: 10px; padding-bottom: 10px; }
+.graphique .qA { stroke: var(--succes); fill: var(--succes); background: var(--succes); }
+.graphique .qB { stroke: var(--safran); fill: var(--safran); background: var(--safran); }
+.graphique .qC { stroke: var(--rouge); fill: var(--rouge); background: var(--rouge); }
+.graphique polyline { fill: none !important; }
+.graphique svg.courbe { width: 100%; min-width: 0; height: auto; }
