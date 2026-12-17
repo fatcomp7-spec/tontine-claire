@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Evenement, kg, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours } from '../domaine/tontine';
+import { Evenement, kg, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours, nomMembre } from '../domaine/tontine';
 import { ApiService } from '../services/api.service';
 import { comptes, etatCooperative, resumeCoop } from '../domaine/cooperative';
 import { penalitesMembre, pretsEnCours, soldeCaisse } from '../domaine/regles';
@@ -98,7 +98,7 @@ export class Vue {
   }));
   historique = computed(() => {
     const e = this.etat();
-    const nom = (id: string) => e.membres.find((m) => m.id === id)?.nom ?? '?';
+    const nom = nomMembre(e);
     return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({
       id: ev.id, date: ev.date, texte: libelle(ev, nom),
       annulee: ev.type === 'cotisation' && !!e.cotisations.find((c) => c.id === ev.cotisationId)?.annulee,

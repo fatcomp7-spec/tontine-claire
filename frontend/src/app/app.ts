@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ApiService } from './services/api.service';
 import { AvisService } from './services/avis.service';
 import { GroupesService } from './services/groupes.service';
+import { RappelsService } from './services/rappels.service';
 import { StockageService } from './services/stockage.service';
 
 @Component({
@@ -24,6 +25,7 @@ export class App {
   private stockage = inject(StockageService);
   private api = inject(ApiService);
   private router = inject(Router);
+  private rappels = inject(RappelsService);
   avis = inject(AvisService);
   enLigne = signal(navigator.onLine);
   infos = computed(() => (this.stockage.version(), this.stockage.infos()));
@@ -38,5 +40,6 @@ export class App {
     window.addEventListener('online', () => { this.enLigne.set(true); void this.groupes.synchroniserTout(); });
     window.addEventListener('offline', () => this.enLigne.set(false));
     void this.groupes.synchroniserTout();
+    void this.rappels.notifier();
   }
 }

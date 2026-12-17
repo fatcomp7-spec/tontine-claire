@@ -34,8 +34,12 @@ export type Evenement = Base & (
   | { type: 'groupe_cree'; nom: string; montant: number; frequence: Frequence; debut: string; genre?: 'tontine' }
   | { type: 'groupe_cree'; nom: string; genre: 'cooperative'; produits: string[]; montant?: undefined; frequence?: undefined; debut?: undefined }
   | { type: 'membre_ajoute'; membreId: string; nom: string; tel: string; village?: string }
-  | { type: 'ordre_modifie'; ordre: string[] }
-  | { type: 'cotisation'; cotisationId: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string }
+  | { type: 'membre_modifie'; membreId: string; nom: string; tel: string; village?: string }
+  | { type: 'membre_retire'; membreId: string; motif: string }
+  | { type: 'ordre_modifie'; ordre: string[]; tirage?: boolean }
+  | { type: 'tours_echanges'; membreA: string; membreB: string; motif: string }
+  /** lot : cotisations payées ensemble (plusieurs tours d'avance) ; elles peuvent partager la même référence Mobile Money. */
+  | { type: 'cotisation'; cotisationId: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string; note?: string; lot?: string }
   | { type: 'cotisation_annulee'; cotisationId: string; motif: string }
   | { type: 'tour_verse'; tour: number; montant: number; mode: Mode; ref: string; commission?: number }
   | ({ type: 'commission_fixee' } & RegleCommission)
@@ -69,7 +73,7 @@ export type NouvelEvenement = SansBase<Evenement>;
 export interface Groupe { nom: string; montant: number; frequence: Frequence; debut: string; creeLe: string }
 export interface Membre { id: string; nom: string; tel: string }
 export interface Cotisation {
-  id: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string; date: string;
+  id: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string; date: string; note?: string; lot?: string;
   annulee: { motif: string; date: string } | null;
 }
 export interface Versement { tour: number; montant: number; commission: number; net: number; mode: Mode; ref: string; date: string }
@@ -77,6 +81,8 @@ export interface Etat {
   groupe: Groupe | null; membres: Membre[]; cotisations: Cotisation[]; versements: Versement[]; commission: RegleCommission;
   reglement: Reglement; penalitesPayees: { id: string; membreId: string; montant: number; date: string; mode: Mode; ref: string }[];
   prets: Pret[]; caisse: MouvementCaisse[]; erreurs: string[];
+  /** Membres retirés avant le début des cotisations (gardés pour l'historique). */
+  retires: Membre[];
 }
 export interface Tour {
   numero: number; date: string; beneficiaire: Membre; pot: number; collecte: number; manquants: Membre[]; versement: Versement | null;
@@ -108,7 +114,7 @@ export function evenement(e: NouvelEvenement, date = new Date()): Evenement {
 
 export function etatGroupe(journal: readonly Evenement[]): Etat {
   const etat: Etat = { groupe: null, membres: [], cotisations: [], versements: [], commission: SANS_COMMISSION,
-    reglement: SANS_REGLEMENT, penalitesPayees: [], prets: [], caisse: [], erreurs: [] };
+    reglement: SANS_REGLEMENT, penalitesPayees: [], prets: [], caisse: [], erreurs: [], retires: [] };
   for (const ev of journal) {
     switch (ev.type) {
       case 'groupe_cree':
@@ -120,6 +126,25 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
       case 'membre_ajoute':
         etat.membres.push({ id: ev.membreId, nom: ev.nom, tel: ev.tel || '' });
         break;
+      case 'membre_modifie': {
+        const m = etat.membres.find((x) => x.id === ev.membreId);
+        if (m) { m.nom = ev.nom; m.tel = ev.tel || ''; }
+        else etat.erreurs.push(`Modification ignorée (${ev.id}) : membre inconnu.`);
+        break;
+      }
+      case 'membre_retire': {
+        const i = etat.membres.findIndex((x) => x.id === ev.membreId);
+        if (i < 0 || !peutRetirer(etat)) { etat.erreurs.push(`Retrait ignoré (${ev.id}).`); break; }
+        etat.retires.push(...etat.membres.splice(i, 1));
+        break;
+      }
+      case 'tours_echanges': {
+        const a = etat.membres.findIndex((x) => x.id === ev.membreA);
+        const b = etat.membres.findIndex((x) => x.id === ev.membreB);
+        if (a < 0 || b < 0 || a === b || !peutEchanger(etat, ev.membreA, ev.membreB)) { etat.erreurs.push(`Échange ignoré (${ev.id}).`); break; }
+        [etat.membres[a], etat.membres[b]] = [etat.membres[b], etat.membres[a]];
+        break;
+      }
       case 'ordre_modifie': {
         const parId = new Map(etat.membres.map((m) => [m.id, m]));
         const ordre = ev.ordre.map((id) => parId.get(id)).filter((m): m is Membre => !!m);
@@ -130,7 +155,7 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
       case 'cotisation':
         etat.cotisations.push({
           id: ev.cotisationId, membreId: ev.membreId, tour: ev.tour, montant: ev.montant,
-          mode: ev.mode, ref: ev.ref || '', date: ev.date, annulee: null,
+          mode: ev.mode, ref: ev.ref || '', date: ev.date, annulee: null, note: ev.note, lot: ev.lot,
         });
         break;
       case 'cotisation_annulee': {
@@ -182,6 +207,23 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
 }
 
 function nomDe(etat: Etat, id: string) { return etat.membres.find((m) => m.id === id)?.nom ?? '?'; }
+
+/** Nom d'un membre, y compris retiré (pour l'historique). */
+export function nomMembre(etat: Etat): (id: string) => string {
+  return (id) => etat.membres.find((m) => m.id === id)?.nom ?? etat.retires.find((m) => m.id === id)?.nom ?? '?';
+}
+
+/** On ne retire un membre que tant que personne n'a cotisé : sinon les numéros de tour des cotisations changeraient. */
+export function peutRetirer(etat: Etat): boolean {
+  return !etat.versements.length && etat.cotisations.every((c) => c.annulee);
+}
+
+/** Deux membres peuvent échanger leurs tours si aucun des deux tours n'a encore été versé. */
+export function peutEchanger(etat: Etat, a: string, b: string): boolean {
+  const verses = new Set(etat.versements.map((v) => v.tour));
+  const ia = etat.membres.findIndex((m) => m.id === a), ib = etat.membres.findIndex((m) => m.id === b);
+  return ia >= 0 && ib >= 0 && ia !== ib && !verses.has(ia + 1) && !verses.has(ib + 1);
+}
 
 export function ajouterPeriode(dateIso: string, frequence: Frequence, n: number): string {
   const [a, m, j] = dateIso.split('-').map(Number);
@@ -302,7 +344,7 @@ export function texteReleve(etat: Etat, r: Releve, lien?: string): string {
   return lignes.join('\n');
 }
 
-export interface SaisieCotisation { membreId: string; tour: number; montant: number; mode: Mode; ref: string }
+export interface SaisieCotisation { membreId: string; tour: number; montant: number; mode: Mode; ref: string; note?: string; lot?: string }
 
 /** Contrôles avant d'enregistrer une cotisation. Renvoie une liste de messages (vide = OK). */
 export function verifierCotisation(etat: Etat, s: SaisieCotisation): string[] {
@@ -313,7 +355,7 @@ export function verifierCotisation(etat: Etat, s: SaisieCotisation): string[] {
   if (!(s.montant > 0)) pb.push('Le montant doit être positif.');
   if (!MODES[s.mode]) pb.push('Choisissez un mode de paiement.');
   if ((s.mode === 'orange' || s.mode === 'moov') && !s.ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
-  if (s.ref && valides.some((c) => c.ref && c.ref.trim().toUpperCase() === s.ref.trim().toUpperCase()))
+  if (s.ref && valides.some((c) => c.ref && c.ref.trim().toUpperCase() === s.ref.trim().toUpperCase() && !(s.lot && c.lot === s.lot)))
     pb.push('Cette référence Mobile Money est déjà enregistrée.');
   if (valides.some((c) => c.membreId === s.membreId && c.tour === s.tour)) pb.push('Ce membre a déjà cotisé pour ce tour.');
   return pb;
@@ -324,8 +366,11 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
   switch (e.type) {
     case 'groupe_cree': return e.genre === 'cooperative' ? `Coopérative créée : ${e.produits.join(', ')}` : `Tontine créée : ${fcfa(e.montant)}, ${FREQUENCES[e.frequence].label.toLowerCase()}`;
     case 'membre_ajoute': return `Membre ajouté : ${e.nom}${e.village ? ' (' + e.village + ')' : ''}`;
-    case 'ordre_modifie': return 'Ordre des tours modifié';
-    case 'cotisation': return `Cotisation de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} pour le tour ${e.tour} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
+    case 'membre_modifie': return `Membre modifié : ${e.nom}${e.tel ? ' · ' + telAffiche(e.tel) : ''}`;
+    case 'membre_retire': return `Membre retiré : ${nomMembre(e.membreId)}. Motif : ${e.motif}`;
+    case 'ordre_modifie': return e.tirage ? 'Ordre des tours tiré au sort' : 'Ordre des tours modifié';
+    case 'tours_echanges': return `Tours échangés entre ${nomMembre(e.membreA)} et ${nomMembre(e.membreB)}. Motif : ${e.motif}`;
+    case 'cotisation': return `Cotisation de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} pour le tour ${e.tour} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})${e.note ? ' · « ' + e.note + ' »' : ''}`;
     case 'cotisation_annulee': return `Cotisation annulée. Motif : ${e.motif}`;
     case 'tour_verse': return `Tour ${e.tour} versé : ${fcfa(e.montant - (e.commission ?? 0))}${e.commission ? ` (collecte ${fcfa(e.montant)} − commission ${fcfa(e.commission)})` : ''} · ${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''}`;
     case 'commission_fixee': return `Commission fixée par ${e.par ?? 'la plateforme'} : ${texteCommission(e).toLowerCase()}${e.motif ? ` (${e.motif})` : ''}`;
@@ -340,4 +385,51 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
     case 'paiement_producteur': return `Paiement à ${nomMembre(e.producteurId)} : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
     case 'caisse_mouvement': return `Caisse : ${e.sens === 'entree' ? 'entrée' : 'sortie'} de ${fcfa(e.montant)} · ${e.motif}`;
   }
+}
+
+/** Ordre tiré au sort (mélange de Fisher-Yates). */
+export function tirageAuSort<T>(liste: readonly T[], hasard: () => number = Math.random): T[] {
+  const l = [...liste];
+  for (let i = l.length - 1; i > 0; i--) {
+    const j = Math.floor(hasard() * (i + 1));
+    [l[i], l[j]] = [l[j], l[i]];
+  }
+  return l;
+}
+
+/** Calendrier des tours en texte court, à partager sur WhatsApp. */
+export function texteCalendrier(etat: Etat): string {
+  if (!etat.groupe) return '';
+  const lignes = calendrier(etat).map((t) => `${t.numero}. ${dateFr(t.date)} - ${t.beneficiaire.nom} (${fcfa(t.pot)})${t.versement ? ' - verse' : ''}`);
+  return [`${etat.groupe.nom} - calendrier des tours`, `Cotisation: ${fcfa(etat.groupe.montant)} ${FREQUENCES[etat.groupe.frequence].label.toLowerCase()}`, ...lignes].join('\n');
+}
+
+/** Fichier agenda (.ics) : un rendez-vous par tour, avec un rappel la veille. */
+export function agendaIcs(etat: Etat, maintenant = new Date()): string {
+  if (!etat.groupe) return '';
+  const echapper = (t: string) => t.replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const horodatage = maintenant.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tontine Claire//FR', 'CALSCALE:GREGORIAN'];
+  for (const t of calendrier(etat)) {
+    const jour = t.date.replace(/-/g, '');
+    lignes.push('BEGIN:VEVENT', `UID:${t.numero}-${jour}@tontine-claire`, `DTSTAMP:${horodatage}`,
+      `DTSTART;VALUE=DATE:${jour}`, `DTEND;VALUE=DATE:${ajouterJours(t.date, 1).replace(/-/g, '')}`,
+      `SUMMARY:${echapper(`${etat.groupe.nom} : tour ${t.numero} (${t.beneficiaire.nom})`)}`,
+      `DESCRIPTION:${echapper(`Cotisation de ${fcfa(etat.groupe.montant)}. ${t.beneficiaire.nom} reçoit ${fcfa(t.pot)}.`)}`,
+      'BEGIN:VALARM', 'TRIGGER:-PT12H', 'ACTION:DISPLAY', `DESCRIPTION:${echapper('Cotisation ' + etat.groupe.nom)}`, 'END:VALARM',
+      'END:VEVENT');
+  }
+  lignes.push('END:VCALENDAR');
+  return lignes.join('\r\n') + '\r\n';
+}
+
+/** Tours pas encore versés dont la date est aujourd'hui ou dans les `jours` prochains jours. */
+export function echeancesProches(etat: Etat, jour = aujourdhui(), jours = 1): Tour[] {
+  const limite = ajouterJours(jour, jours);
+  return calendrier(etat).filter((t) => !t.versement && t.date >= jour && t.date <= limite);
+}
+
+/** Pour chercher : minuscules, sans accents (« Céline » = « celine »). */
+export function sansAccent(t: string): string {
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }

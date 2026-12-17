@@ -4,12 +4,25 @@ import { FREQUENCES, fcfa, telAffiche, tourEnCours } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
 import { etatCooperative } from '../domaine/cooperative';
 import { StockageService } from '../services/stockage.service';
+import { AvisService } from '../services/avis.service';
+import { RappelsService } from '../services/rappels.service';
 
 @Component({
   selector: 'app-accueil',
   imports: [RouterLink],
   template: `
     <h1>Mes groupes</h1>
+    @if (rappels.echeances().length) {
+      <section class="carte echeances" aria-labelledby="titre-echeances">
+        <h2 id="titre-echeances" class="sans-marge">⏰ Échéances proches</h2>
+        <ul class="liste">
+          @for (e of rappels.echeances(); track e.gid + e.numero) {
+            <li><a [routerLink]="['/g', e.gid, 'cotiser']"><strong>{{ e.groupe }}</strong> · tour {{ e.numero }}
+              {{ e.aujourdhui ? "aujourd'hui" : 'demain' }}<br><span class="discret">{{ e.beneficiaire }} reçoit le pot · {{ fcfa(e.montant) }} par membre</span></a></li>
+          }
+        </ul>
+      </section>
+    }
     @for (g of groupes(); track g.id) {
       <a class="carte lien-carte" [routerLink]="[g.coop ? '/c' : '/g', g.id]">
         <div class="titre-carte">{{ g.coop ? '🌾' : '🤝' }} {{ g.nom }}</div>
@@ -40,6 +53,16 @@ import { StockageService } from '../services/stockage.service';
       <a class="bouton secondaire" routerLink="/compte">🔐 Se connecter / créer un compte</a>
     }
 
+    <h2>Rappels</h2>
+    @if (rappels.actifs()) {
+      <p>🔔 Rappels activés : une notification la veille et le jour de chaque tour, quand vous ouvrez l'application.</p>
+      <button class="secondaire" (click)="rappels.desactiver()">Arrêter les rappels</button>
+    } @else if (rappels.disponibles() && rappels.permission() !== 'denied') {
+      <button class="secondaire" (click)="activerRappels()">🔔 Activer les rappels des tours</button>
+    } @else {
+      <p class="discret">Les notifications sont bloquées sur ce téléphone : les échéances proches restent affichées en haut de cette page.</p>
+    }
+
     <h2>Copie de sécurité</h2>
     <button class="secondaire" (click)="exporter()">💾 Enregistrer une copie</button>
     <label class="bouton secondaire">📂 Restaurer une copie
@@ -49,6 +72,11 @@ import { StockageService } from '../services/stockage.service';
 export class Accueil {
   private service = inject(GroupesService);
   private stockage = inject(StockageService);
+  private avis = inject(AvisService);
+  rappels = inject(RappelsService);
+  async activerRappels() {
+    this.avis.montrer((await this.rappels.activer()) ? 'Rappels activés' : 'Rappels refusés par le téléphone');
+  }
 
   fcfa = fcfa; telAffiche = telAffiche;
   session = computed(() => (this.service.version(), this.service.session()));

@@ -33,6 +33,11 @@ export function etatCooperative(journal: readonly Evenement[]): EtatCoop | null 
     if (!etat) continue;
     switch (ev.type) {
       case 'membre_ajoute': etat.producteurs.push({ id: ev.membreId, nom: ev.nom, tel: ev.tel || '', village: ev.village || '' }); break;
+      case 'membre_modifie': {
+        const p = etat.producteurs.find((x) => x.id === ev.membreId);
+        if (p) Object.assign(p, { nom: ev.nom, tel: ev.tel || '', village: ev.village ?? p.village });
+        break;
+      }
       case 'prix_fixe': (etat.prix[ev.produit] ??= {})[ev.qualite] = ev.prixKg; break;
       case 'collecte':
         etat.collectes.push({ id: ev.collecteId, producteurId: ev.producteurId, produit: ev.produit, qualite: ev.qualite, poidsKg: ev.poidsKg,

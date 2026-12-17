@@ -144,3 +144,8 @@ textarea { width: 100%; padding: 10px 12px; font-size: 18px; border: 2px solid #
 .titre-bloc { display: flex; align-items: center; gap: 8px; }
 .tuiles.bloc-tontines .tuile { border-top: 4px solid var(--primaire); }
 .tuiles.bloc-coop .tuile { border-top: 4px solid var(--succes); }
+
+/* Lot A : échéances proches, notes de cotisation */
+.carte.echeances { border-left: 6px solid var(--safran); background: #fff8e6; }
+.carte.echeances .liste a { display: block; }
+.liste li.note { border-top: none; padding-top: 0; font-style: italic; }

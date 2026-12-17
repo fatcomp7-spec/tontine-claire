@@ -8,7 +8,7 @@ import java.util.Map;
 /** Un événement du journal, tel qu'échangé avec l'application. */
 public record Evenement(
     @NotNull @Pattern(regexp = "^ev_[a-z0-9]{4,40}$") String id,
-    @NotNull @Pattern(regexp = "groupe_cree|membre_ajoute|ordre_modifie|cotisation|cotisation_annulee|tour_verse|reglement_fixe|penalite_payee|pret_accorde|remboursement|caisse_mouvement|prix_fixe|collecte|collecte_annulee|paiement_producteur") String type,
+    @NotNull @Pattern(regexp = "groupe_cree|membre_ajoute|membre_modifie|membre_retire|tours_echanges|ordre_modifie|cotisation|cotisation_annulee|tour_verse|reglement_fixe|penalite_payee|pret_accorde|remboursement|caisse_mouvement|prix_fixe|collecte|collecte_annulee|paiement_producteur") String type,
     @NotNull Instant date,
     @NotNull Map<String, Object> donnees,
     Long seq) {}

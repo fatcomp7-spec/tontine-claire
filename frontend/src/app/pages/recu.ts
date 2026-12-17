@@ -14,8 +14,9 @@ import { GroupesService } from '../services/groupes.service';
       <div class="carte recu">
         <div class="discret">Reçu n° {{ c.id.slice(-8).toUpperCase() }}</div>
         <div class="titre-carte">{{ membre()?.nom }}</div>
-        <div class="gros">{{ fcfa(c.montant) }}</div>
-        <div>Tour {{ c.tour }} · {{ dateFr(c.date) }} · {{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}</div>
+        <div class="gros">{{ fcfa(total()) }}</div>
+        <div>{{ lot().length > 1 ? 'Tours ' + tours() : 'Tour ' + c.tour }} · {{ dateFr(c.date) }} · {{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}</div>
+        @if (c.note) { <div class="discret">« {{ c.note }} »</div> }
       </div>
       @if (tel()) {
         <a class="bouton" [href]="'sms:' + tel() + '?body=' + texte()">✉️ Envoyer le reçu par SMS</a>
@@ -33,6 +34,9 @@ export class Recu {
   fcfa = fcfa; dateFr = dateFr; modes = MODES;
   etat = computed(() => (this.service.version(), this.service.etat(this.gid())));
   c = computed(() => this.etat().cotisations.find((x) => x.id === this.cid()));
+  lot = computed(() => { const c = this.c(); return c?.lot ? this.etat().cotisations.filter((x) => x.lot === c.lot) : c ? [c] : []; });
+  total = computed(() => this.lot().reduce((t, x) => t + x.montant, 0));
+  tours = computed(() => this.lot().map((x) => x.tour).join(', '));
   membre = computed(() => this.etat().membres.find((m) => m.id === this.c()?.membreId));
   tel = computed(() => this.membre()?.tel.replace(/\D/g, '') ?? '');
   telIntl = computed(() => (this.tel().length === 8 ? '226' + this.tel() : this.tel()));

@@ -23,14 +23,21 @@ import { GroupesService } from '../services/groupes.service';
           <div class="choix membres">
             @for (m of membres(); track m.id) {
               <label [class.paye]="m.paye">
-                <input type="radio" name="membre" [value]="m.id" [(ngModel)]="membreId">
+                <input type="radio" name="membre" [value]="m.id" [ngModel]="membreId()" (ngModelChange)="membreId.set($event)">
                 <span>{{ m.nom }}</span>
                 @if (m.paye) { <span class="badge ok">Déjà payé</span> } @else { <span class="badge ko">À payer</span> }
               </label>
             }
           </div>
         </fieldset>
-        <label for="montant">Montant (F CFA)</label>
+        @if (aPayer().length > 1) {
+          <label for="nb">Nombre de tours payés</label>
+          <select id="nb" name="nb" [ngModel]="nbTours()" (ngModelChange)="nbTours.set(+$event)">
+            @for (t of aPayer(); track t; let i = $index) { <option [ngValue]="i + 1">{{ libelleNb(i, t) }}</option> }
+          </select>
+          @if (nbTours() > 1) { <p class="carte-info">Tours {{ toursChoisis().join(', ') }} : {{ fcfa(montant * nbTours()) }} en tout ({{ fcfa(montant) }} par tour).</p> }
+        }
+        <label for="montant">Montant {{ nbTours() > 1 ? 'par tour' : '' }} (F CFA)</label>
         <input id="montant" name="montant" type="number" inputmode="numeric" min="1" [(ngModel)]="montant" aria-describedby="montant-lu">
         <div id="montant-lu" class="montant-lu">{{ montant > 0 ? fcfa(montant) : '' }}</div>
         <fieldset>
@@ -43,6 +50,8 @@ import { GroupesService } from '../services/groupes.service';
           <label for="ref">Référence de la transaction (dans le SMS reçu)</label>
           <input id="ref" name="ref" [(ngModel)]="ref" autocomplete="off" placeholder="Ex. : PP241217.1530.A12345">
         }
+        <label for="note">Note (facultatif)</label>
+        <input id="note" name="note" [(ngModel)]="note" maxlength="120" placeholder="Ex. : payé par son mari">
         @if (erreurs().length) { <div class="erreurs" role="alert">@for (e of erreurs(); track e) { <div>{{ e }}</div> }</div> }
         <button type="submit">✅ Enregistrer</button>
       </form>
@@ -61,7 +70,15 @@ export class Cotiser {
   cal = computed(() => calendrier(this.etat()));
   erreurs = signal<string[]>([]);
   tour = signal(1);
-  membreId = ''; montant = 0; mode: Mode = 'especes'; ref = '';
+  membreId = signal(''); montant = 0; mode: Mode = 'especes'; ref = ''; note = '';
+  nbTours = signal(1);
+  /** Tours que ce membre n'a pas encore payés, à partir du tour choisi : on peut en payer plusieurs d'avance. */
+  aPayer = computed(() => {
+    const payes = new Set(cotisationsValides(this.etat()).filter((c) => c.membreId === this.membreId()).map((c) => c.tour));
+    return this.cal().map((t) => t.numero).filter((n) => n >= this.tour() && !payes.has(n));
+  });
+  libelleNb(i: number, t: number) { return i ? `${i + 1} tours (jusqu'au tour ${t})` : '1 tour'; }
+  toursChoisis = computed(() => this.aPayer().slice(0, Math.max(1, this.nbTours())));
 
   /** Membres du tour choisi : ceux qui doivent encore payer d'abord. */
   membres = computed(() => {
@@ -76,17 +93,24 @@ export class Cotiser {
 
   choisirTour(n: number) {
     this.tour.set(Number(n));
-    this.membreId = this.membres().find((m) => !m.paye)?.id ?? this.membres()[0]?.id ?? '';
+    this.membreId.set(this.membres().find((m) => !m.paye)?.id ?? this.membres()[0]?.id ?? '');
+    this.nbTours.set(1);
   }
 
   enregistrer() {
-    const saisie = { membreId: this.membreId, tour: this.tour(), montant: Number(this.montant), mode: this.mode,
-      ref: this.mode === 'especes' ? '' : this.ref.trim() };
-    const pb = verifierCotisation(this.etat(), saisie);
+    const tours = this.toursChoisis();
+    const lot = tours.length > 1 ? nouvelId('l') : undefined;
+    const base = { membreId: this.membreId(), montant: Number(this.montant), mode: this.mode,
+      ref: this.mode === 'especes' ? '' : this.ref.trim(), ...(this.note.trim() ? { note: this.note.trim() } : {}), ...(lot ? { lot } : {}) };
+    // Tout est vérifié avant d'écrire : soit tous les tours sont enregistrés, soit aucun.
+    const pb = [...new Set(tours.flatMap((tour) => verifierCotisation(this.etat(), { ...base, tour })))];
     this.erreurs.set(pb);
     if (pb.length) return;
-    const cotisationId = nouvelId('c');
-    this.service.ajouter(this.gid(), { type: 'cotisation', cotisationId, ...saisie });
-    this.router.navigate(['/g', this.gid(), 'recu', cotisationId]);
+    const ids = tours.map((tour) => {
+      const cotisationId = nouvelId('c');
+      this.service.ajouter(this.gid(), { type: 'cotisation', cotisationId, tour, ...base });
+      return cotisationId;
+    });
+    this.router.navigate(['/g', this.gid(), 'recu', ids[0]]);
   }
 }

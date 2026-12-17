@@ -101,7 +101,7 @@ try {
   await shot('11-releve');
 
   await page.goto(`${base}/#/`);
-  await page.getByText(nomTontine).waitFor();
+  await page.locator('.titre-carte', { hasText: nomTontine }).waitFor();
   await shot('12-accueil-avec-tontine');
 
   if (erreurs.length) console.log('console errors:\n  ' + erreurs.join('\n  '));

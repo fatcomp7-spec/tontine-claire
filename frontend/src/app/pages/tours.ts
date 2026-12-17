@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { MODES, Mode, Tour, aujourdhui, calendrier, dateFr, fcfa, texteCommission, tourEnCours } from '../domaine/tontine';
+import { MODES, Mode, Tour, agendaIcs, aujourdhui, calendrier, dateFr, fcfa, nomMembre, texteCalendrier, texteCommission, tirageAuSort, tourEnCours } from '../domaine/tontine';
 import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
@@ -12,6 +12,13 @@ import { GroupesService } from '../services/groupes.service';
     <a class="retour" [routerLink]="['/g', gid()]">← Retour</a>
     <h1>Calendrier des tours</h1>
     <p class="discret">Commission : {{ regle() }}</p>
+    <div class="grille">
+      <a class="bouton secondaire" [href]="lienWhatsapp()" target="_blank" rel="noopener">💬 Partager sur WhatsApp</a>
+      <button class="secondaire" (click)="telechargerAgenda()">📅 Ajouter à l'agenda</button>
+    </div>
+    @if (!verrouille() && cal().length > 2) {
+      <button class="secondaire" (click)="tirer()">🎲 Tirer l'ordre au sort</button>
+    }
     @for (t of cal(); track t.numero) {
       <div class="carte" [class.courant]="t.numero === courant()">
         <div class="discret">Tour {{ t.numero }} · {{ dateFr(t.date) }}</div>
@@ -46,7 +53,27 @@ import { GroupesService } from '../services/groupes.service';
         }
       </div>
     }
-    @if (verrouille()) { <p class="discret">L'ordre est bloqué : un premier tour a déjà été versé.</p> }
+    @if (verrouille()) { <p class="discret">L'ordre est bloqué : un premier tour a déjà été versé. Deux membres dont le tour n'est pas encore versé peuvent quand même échanger.</p> }
+
+    @if (echangeables().length > 1) {
+      <form class="carte" (ngSubmit)="echanger()">
+        <h2 class="sans-marge">Échanger deux tours</h2>
+        <p class="discret">Par exemple quand un membre a besoin de l'argent plus tôt. L'échange est visible de tous dans l'historique.</p>
+        <label for="ea">Premier membre</label>
+        <select id="ea" name="ea" [(ngModel)]="echA">
+          <option value="">Choisir…</option>
+          @for (t of echangeables(); track t.numero) { <option [value]="t.beneficiaire.id">Tour {{ t.numero }} · {{ t.beneficiaire.nom }}</option> }
+        </select>
+        <label for="eb">Second membre</label>
+        <select id="eb" name="eb" [(ngModel)]="echB">
+          <option value="">Choisir…</option>
+          @for (t of echangeables(); track t.numero) { <option [value]="t.beneficiaire.id" [disabled]="t.beneficiaire.id === echA">Tour {{ t.numero }} · {{ t.beneficiaire.nom }}</option> }
+        </select>
+        <label for="emotif">Motif</label>
+        <input id="emotif" name="emotif" [(ngModel)]="echMotif" required placeholder="Ex. : frais de scolarité en septembre">
+        <button type="submit" [disabled]="!echA || !echB || echA === echB || !echMotif.trim()">🔁 Échanger les tours</button>
+      </form>
+    }
   `,
 })
 export class Tours {
@@ -63,6 +90,34 @@ export class Tours {
   regle = computed(() => texteCommission(this.etat().commission).toLowerCase());
   ouvert = signal<number | null>(null);
   mode: Mode = 'especes'; ref = '';
+
+  echA = ''; echB = ''; echMotif = '';
+  echangeables = computed(() => this.cal().filter((t) => !t.versement));
+  lienWhatsapp = computed(() => `https://wa.me/?text=${encodeURIComponent(texteCalendrier(this.etat()))}`);
+
+  tirer() {
+    if (!confirm("Tirer au sort l'ordre de tous les tours ? Le résultat sera visible de tous dans l'historique.")) return;
+    const ordre = tirageAuSort(this.etat().membres.map((m) => m.id));
+    this.service.ajouter(this.gid(), { type: 'ordre_modifie', ordre, tirage: true });
+    const premier = this.etat().membres[0]?.nom;
+    this.avis.montrer(`Tirage fait : ${premier} reçoit le premier tour`);
+  }
+
+  echanger() {
+    const nom = nomMembre(this.etat());
+    this.service.ajouter(this.gid(), { type: 'tours_echanges', membreA: this.echA, membreB: this.echB, motif: this.echMotif.trim() });
+    this.avis.montrer(`Tours échangés : ${nom(this.echA)} et ${nom(this.echB)}`);
+    this.echA = ''; this.echB = ''; this.echMotif = '';
+  }
+
+  telechargerAgenda() {
+    const e = this.etat();
+    const url = URL.createObjectURL(new Blob([agendaIcs(e)], { type: 'text/calendar' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `tours-${(e.groupe?.nom ?? 'tontine').replace(/[^\p{L}\d]+/gu, '-')}.ics` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.avis.montrer('Fichier agenda enregistré : ouvrez-le pour ajouter les tours');
+  }
 
   ouvrir(n: number) { this.ouvert.set(n); this.mode = 'especes'; this.ref = ''; }
 

@@ -94,6 +94,24 @@ browser with no account (`v01`, `v02`) and a fake link (`v03`, must say « Lien 
 Expected console errors: one `409` (account already exists, the script then logs in) and two `404` (fake links).
 It prints `login with SMS code` on the first run in a while, `login on a known device` afterwards.
 
+Daily tontine features (member search/edit/removal, draw, swap, WhatsApp calendar, .ics, several tours paid at once, due-date banner):
+
+```bash
+cd .claude/skills/run-tontine-claire && node quotidien.mjs
+```
+
+Screenshots `q01-recherche` … `q07-historique`; checks the new event types reached the API.
+
+**Domain tests without Vite.** `ng test` cannot start on this PC (Application Control blocks Vite's rolldown binding).
+The pure rules in `frontend/src/app/domaine/*.spec.ts` run with esbuild and a tiny vitest stand-in:
+
+```bash
+cd .claude/skills/run-tontine-claire && node domaine-tests.mjs
+```
+
+Prints each test and `N/N tests passent`; exit 1 on a failure. Supported matchers: toBe, toEqual, toContain, toMatch,
+toMatchObject, toBeNull, toBeLessThan, toBeGreaterThan, toBeTruthy (+ `.not`). Add one there if a new spec needs it.
+
 To cover another page, copy a block in `driver.mjs` — every page is reachable from the group page buttons
 (Cotisation, Membres, Tours, Historique, Retards, Caisse et prêts, Règlement).
 
