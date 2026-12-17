@@ -29,6 +29,12 @@ export class GroupesService {
     return gid;
   }
 
+  creerCooperative(nom: string, produits: string[]): string {
+    const gid = nouvelId('g');
+    this.ajouter(gid, { type: 'groupe_cree', genre: 'cooperative', nom, produits });
+    return gid;
+  }
+
   ajouter(gid: string, e: NouvelEvenement) {
     this.stockage.ajouter(gid, evenement(e));
     void this.synchroniser(gid);

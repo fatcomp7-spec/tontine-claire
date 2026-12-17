@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { estCooperative } from '../domaine/cooperative';
 import { FREQUENCES, dateFr, fcfa, texteCommission, tourEnCours } from '../domaine/tontine';
 import { messageErreur } from '../services/api.service';
 import { membresEnRetard } from '../domaine/regles';
@@ -38,6 +39,7 @@ import { GroupesService } from '../services/groupes.service';
         <a class="bouton" [routerLink]="['/g', gid(), 'caisse']"><span>🏦</span>Caisse et prêts</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
+      <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
       <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }} · commission : {{ commission() }}</p>
 
       @if (connecte()) {
@@ -70,7 +72,11 @@ export class GroupePage {
   connecte = computed(() => (this.service.version(), !!this.service.session()));
   attente = computed(() => (this.service.version(), this.service.enAttente(this.gid())));
 
-  ngOnInit() { void this.service.synchroniser(this.gid()); }
+  private router = inject(Router);
+  ngOnInit() {
+    if (estCooperative(this.service.journal(this.gid()))) { void this.router.navigate(['/c', this.gid()], { replaceUrl: true }); return; }
+    void this.service.synchroniser(this.gid());
+  }
 
   async partager() {
     this.erreur.set(null);

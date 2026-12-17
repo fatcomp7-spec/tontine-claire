@@ -31,8 +31,9 @@ export const MODES: Record<Mode, string> = {
 
 interface Base { id: string; date: string }
 export type Evenement = Base & (
-  | { type: 'groupe_cree'; nom: string; montant: number; frequence: Frequence; debut: string }
-  | { type: 'membre_ajoute'; membreId: string; nom: string; tel: string }
+  | { type: 'groupe_cree'; nom: string; montant: number; frequence: Frequence; debut: string; genre?: 'tontine' }
+  | { type: 'groupe_cree'; nom: string; genre: 'cooperative'; produits: string[]; montant?: undefined; frequence?: undefined; debut?: undefined }
+  | { type: 'membre_ajoute'; membreId: string; nom: string; tel: string; village?: string }
   | { type: 'ordre_modifie'; ordre: string[] }
   | { type: 'cotisation'; cotisationId: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string }
   | { type: 'cotisation_annulee'; cotisationId: string; motif: string }
@@ -44,7 +45,13 @@ export type Evenement = Base & (
   | { type: 'pret_accorde'; pretId: string; membreId: string; montant: number; taux: number; echeance: string; mode: Mode; ref: string }
   | { type: 'remboursement'; remboursementId: string; pretId: string; montant: number; mode: Mode; ref: string }
   | { type: 'caisse_mouvement'; mouvementId: string; sens: 'entree' | 'sortie'; montant: number; motif: string }
+  // Coopérative agricole
+  | { type: 'prix_fixe'; produit: string; qualite: Qualite; prixKg: number }
+  | { type: 'collecte'; collecteId: string; producteurId: string; produit: string; qualite: Qualite; poidsKg: number; prixKg: number }
+  | { type: 'collecte_annulee'; collecteId: string; motif: string }
+  | { type: 'paiement_producteur'; paiementId: string; producteurId: string; montant: number; mode: Mode; ref: string }
 );
+export type Qualite = 'A' | 'B' | 'C';
 
 /** Règles décidées par le groupe. La pénalité s'applique aux tours dont la date est postérieure au règlement. */
 export interface Reglement { delaiGraceJours: number; penalite: number; texte: string; depuis: string }
@@ -105,7 +112,10 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
   for (const ev of journal) {
     switch (ev.type) {
       case 'groupe_cree':
+        if (ev.genre === 'cooperative') break; // lu par etatCooperative
         etat.groupe = { nom: ev.nom, montant: ev.montant, frequence: ev.frequence, debut: ev.debut, creeLe: ev.date };
+        break;
+      case 'prix_fixe': case 'collecte': case 'collecte_annulee': case 'paiement_producteur':
         break;
       case 'membre_ajoute':
         etat.membres.push({ id: ev.membreId, nom: ev.nom, tel: ev.tel || '' });
@@ -260,6 +270,10 @@ export function fcfa(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' F';
 }
 
+export function kg(n: number): string {
+  return (Math.round(n * 10) / 10).toString().replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' kg';
+}
+
 export function dateFr(iso: string): string {
   const [a, m, j] = iso.slice(0, 10).split('-');
   return `${j}/${m}/${a}`;
@@ -297,8 +311,8 @@ export function verifierCotisation(etat: Etat, s: SaisieCotisation): string[] {
 /** Libellé lisible d'un événement, pour l'historique. */
 export function libelle(e: Evenement, nomMembre: (id: string) => string): string {
   switch (e.type) {
-    case 'groupe_cree': return `Tontine créée : ${fcfa(e.montant)}, ${FREQUENCES[e.frequence].label.toLowerCase()}`;
-    case 'membre_ajoute': return `Membre ajouté : ${e.nom}`;
+    case 'groupe_cree': return e.genre === 'cooperative' ? `Coopérative créée : ${e.produits.join(', ')}` : `Tontine créée : ${fcfa(e.montant)}, ${FREQUENCES[e.frequence].label.toLowerCase()}`;
+    case 'membre_ajoute': return `Membre ajouté : ${e.nom}${e.village ? ' (' + e.village + ')' : ''}`;
     case 'ordre_modifie': return 'Ordre des tours modifié';
     case 'cotisation': return `Cotisation de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} pour le tour ${e.tour} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
     case 'cotisation_annulee': return `Cotisation annulée. Motif : ${e.motif}`;
@@ -309,6 +323,10 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
     case 'penalite_payee': return `Pénalité payée par ${nomMembre(e.membreId)} : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
     case 'pret_accorde': return `Prêt à ${nomMembre(e.membreId)} : ${fcfa(e.montant)}${e.taux ? ` à ${e.taux} %` : ' sans intérêt'}, à rembourser avant le ${dateFr(e.echeance)}`;
     case 'remboursement': return `Remboursement de prêt : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
+    case 'prix_fixe': return `Prix fixé : ${e.produit} qualité ${e.qualite} à ${fcfa(e.prixKg)} le kg`;
+    case 'collecte': return `Collecte de ${nomMembre(e.producteurId)} : ${kg(e.poidsKg)} de ${e.produit} (qualité ${e.qualite}) à ${fcfa(e.prixKg)}/kg = ${fcfa(Math.round(e.poidsKg * e.prixKg))}`;
+    case 'collecte_annulee': return `Collecte annulée. Motif : ${e.motif}`;
+    case 'paiement_producteur': return `Paiement à ${nomMembre(e.producteurId)} : ${fcfa(e.montant)} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;
     case 'caisse_mouvement': return `Caisse : ${e.sens === 'entree' ? 'entrée' : 'sortie'} de ${fcfa(e.montant)} · ${e.motif}`;
   }
 }
