@@ -118,6 +118,14 @@ cd .claude/skills/run-tontine-claire && node coop-plus.mjs
 
 Screenshots `k01-recherche` … `k07-tableau-objectifs`.
 
+App, account and comfort (help, dark mode + large text, name, verified phones, a second browser context as a second phone, « Déconnecter tous les autres téléphones » → the other token gets 401, quick amounts, offline entry + ⏳ badge, app lock):
+
+```bash
+cd .claude/skills/run-tontine-claire && node confort.mjs
+```
+
+Screenshots `r01-aide` … `r07-verrou`. Every route is preloaded (`withPreloading(PreloadAllModules)`), so the driver waits for `networkidle` before `setOffline(true)`; the dev server has no service worker, and a lazy page not yet downloaded fails with « Failed to fetch dynamically imported module ». Back online the app syncs by itself, so the ⏳ badge can vanish before a click.
+
 **Domain tests without Vite.** `ng test` cannot start on this PC (Application Control blocks Vite's rolldown binding).
 The pure rules in `frontend/src/app/domaine/*.spec.ts` run with esbuild and a tiny vitest stand-in:
 

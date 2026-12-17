@@ -91,7 +91,7 @@ public class AuthController {
 
     @PostMapping("/api/auth/inscription")
     @ResponseStatus(HttpStatus.CREATED)
-    public Reponse inscription(@Valid @RequestBody Inscription i) {
+    public Reponse inscription(@Valid @RequestBody Inscription i, @RequestHeader(value = "User-Agent", required = false) String agent) {
         String tel = numero(i.telephone());
         verifierPin(i.pin());
         if (compteExiste(tel)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce numéro a déjà un compte. Connectez-vous.");
@@ -101,14 +101,14 @@ public class AuthController {
             UUID id = db.sql("insert into utilisateurs (telephone, nom, pin_hash, role, derniere_connexion) values (?, ?, ?, ?, now()) returning id")
                 .params(tel, i.nom().trim(), encodeur.encode(i.pin()), role).query(UUID.class).single();
             var u = new Utilisateur(id, i.nom().trim(), tel, role, false);
-            return new Reponse(jeton(u), u, appareils.enregistrer(id));
+            return new Reponse(jeton(u), u, appareils.enregistrer(id, agent));
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce numéro a déjà un compte. Connectez-vous.");
         }
     }
 
     @PostMapping("/api/auth/connexion")
-    public ResponseEntity<Object> connexion(@Valid @RequestBody Connexion c) {
+    public ResponseEntity<Object> connexion(@Valid @RequestBody Connexion c, @RequestHeader(value = "User-Agent", required = false) String agent) {
         String tel = numero(c.telephone());
         if (protection.estBloque(tel))
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Trop d'essais. Réessayez dans 15 minutes.");
@@ -134,7 +134,7 @@ public class AuthController {
                     : "Nouveau téléphone : un code a été envoyé par SMS au " + Telephone.afficher(tel) + "."));
             }
             codes.verifier(tel, "connexion", c.otp().trim());
-            nouvelAppareil = appareils.enregistrer(l.id());
+            nouvelAppareil = appareils.enregistrer(l.id(), agent);
         }
         String role = l.role();
         if (estSuperAdmin(tel) && !"super_admin".equals(role)) role = "super_admin";
@@ -152,7 +152,7 @@ public class AuthController {
         return Map.of("message", "Code changé.");
     }
 
-    private String jeton(Utilisateur u) {
+    String jeton(Utilisateur u) {
         Instant maintenant = Instant.now();
         var claims = JwtClaimsSet.builder()
             .subject(u.id().toString()).claim("nom", u.nom()).claim("role", u.role())

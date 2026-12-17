@@ -22,11 +22,11 @@ public class Appareils {
     public Appareils(JdbcClient db) { this.db = db; }
 
     /** Enregistre ce téléphone et renvoie le jeton à garder dessus. */
-    public String enregistrer(UUID utilisateur) {
+    public String enregistrer(UUID utilisateur, String agent) {
         byte[] b = new byte[32];
         HASARD.nextBytes(b);
         String jeton = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
-        db.sql("insert into appareils (utilisateur, jeton_hash) values (?, ?)").params(utilisateur, empreinte(jeton)).update();
+        db.sql("insert into appareils (utilisateur, jeton_hash, nom) values (?, ?, ?)").params(utilisateur, empreinte(jeton), decrire(agent)).update();
         return jeton;
     }
 
@@ -34,6 +34,17 @@ public class Appareils {
         if (jeton == null || jeton.isBlank() || jeton.length() > 100) return false;
         return db.sql("update appareils set vu_le = now() where utilisateur = ? and jeton_hash = ?")
             .params(utilisateur, empreinte(jeton)).update() > 0;
+    }
+
+    /** « Android · Chrome », « iPhone · Safari »… pour reconnaître ses téléphones dans la liste. */
+    static String decrire(String agent) {
+        if (agent == null || agent.isBlank()) return "Appareil inconnu";
+        String a = agent.toLowerCase();
+        String systeme = a.contains("android") ? "Android" : a.contains("iphone") ? "iPhone" : a.contains("ipad") ? "iPad"
+            : a.contains("windows") ? "Windows" : a.contains("mac os") ? "Mac" : a.contains("linux") ? "Linux" : "Appareil";
+        String nav = a.contains("edg/") ? "Edge" : a.contains("opr/") || a.contains("opera") ? "Opera" : a.contains("firefox") ? "Firefox"
+            : a.contains("chrome") ? "Chrome" : a.contains("safari") ? "Safari" : "navigateur";
+        return systeme + " · " + nav;
     }
 
     static String empreinte(String jeton) {

@@ -5,6 +5,7 @@ import { FREQUENCES, dateFr, fcfa, texteCommission, tourEnCours } from '../domai
 import { messageErreur } from '../services/api.service';
 import { membresEnRetard } from '../domaine/regles';
 import { GroupesService } from '../services/groupes.service';
+import { PreferencesService, montantParle } from '../services/preferences.service';
 
 @Component({
   selector: 'app-groupe',
@@ -19,6 +20,9 @@ import { GroupesService } from '../services/groupes.service';
           <div>Bénéficiaire : <strong>{{ t.beneficiaire.nom }}</strong></div>
           <div class="gros">{{ fcfa(t.collecte) }} <span class="discret">/ {{ fcfa(t.pot) }}</span></div>
           <div class="barre"><div [style.width.%]="pourcent()"></div></div>
+          @if (prefs.voix() && prefs.peutParler()) {
+            <button class="secondaire petit ecouter" (click)="prefs.parler('Tour ' + t.numero + '. ' + t.beneficiaire.nom + ' reçoit le pot. Collecté : ' + parle(t.collecte) + ' sur ' + parle(t.pot) + '.')">🔊 Écouter</button>
+          }
           @if (t.versement) {
             <div class="ok">✅ Versé à {{ t.beneficiaire.nom }} le {{ dateFr(t.versement.date) }}</div>
           } @else if (t.manquants.length) {
@@ -60,6 +64,8 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class GroupePage {
   service = inject(GroupesService);
+  prefs = inject(PreferencesService);
+  parle = montantParle;
   gid = input.required<string>();
   dateFr = dateFr; fcfa = fcfa;
   erreur = signal<string | null>(null);

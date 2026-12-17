@@ -15,6 +15,8 @@ import { compteGuard } from './services/stockage.service';
 
 export const routes: Routes = [
   { path: '', component: Accueil },
+  { path: 'reglages', loadComponent: () => import('./pages/reglages').then((m) => m.Reglages) },
+  { path: 'aide', loadComponent: () => import('./pages/aide').then((m) => m.Aide) },
   { path: 'compte', loadComponent: () => import('./pages/compte').then((m) => m.Compte) },
   { path: 'compte/pin', loadComponent: () => import('./pages/changer-pin').then((m) => m.ChangerPin) },
   {

@@ -42,7 +42,8 @@ import { RappelsService } from '../services/rappels.service';
       </a>
     } @empty {
       <div class="carte vide"><p><span aria-hidden="true">📒</span> Aucun groupe pour l'instant.</p>
-        <p class="discret">Créez le premier : une tontine (montant, date du premier tour) ou une coopérative (produits collectés). Les membres viennent ensuite.</p></div>
+        <p class="discret">Créez le premier : une tontine (montant, date du premier tour) ou une coopérative (produits collectés). Les membres viennent ensuite.</p>
+        <a routerLink="/aide">❓ Premiers pas : l'aide pas à pas</a></div>
     }
     <a class="bouton" routerLink="/nouveau">➕ Nouvelle tontine ou coopérative</a>
     @if (!session()) { <p class="discret">Un compte trésorier (numéro vérifié par SMS) est nécessaire pour créer un groupe.</p> }

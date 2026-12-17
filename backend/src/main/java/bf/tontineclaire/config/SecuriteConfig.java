@@ -57,10 +57,13 @@ public class SecuriteConfig {
     @Bean
     Converter<Jwt, AbstractAuthenticationToken> convertisseur(JdbcClient db) {
         return jwt -> {
-            record Compte(String role, String statut) {}
-            var c = db.sql("select role, statut from utilisateurs where id = ?").param(UUID.fromString(jwt.getSubject()))
+            record Compte(String role, String statut, java.time.OffsetDateTime jetonsValidesDepuis) {}
+            var c = db.sql("select role, statut, jetons_valides_depuis from utilisateurs where id = ?").param(UUID.fromString(jwt.getSubject()))
                 .query(Compte.class).optional().orElseThrow(() -> new BadCredentialsException("Compte inconnu"));
             if ("suspendu".equals(c.statut())) throw new DisabledException("Compte suspendu");
+            // « Déconnecter tous les téléphones » : les jetons plus anciens ne valent plus rien.
+            if (c.jetonsValidesDepuis() != null && (jwt.getIssuedAt() == null || jwt.getIssuedAt().isBefore(c.jetonsValidesDepuis().toInstant())))
+                throw new BadCredentialsException("Session fermée");
             return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + c.role().toUpperCase())));
         };
     }

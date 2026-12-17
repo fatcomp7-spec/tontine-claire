@@ -25,6 +25,7 @@ Pensé pour le Burkina Faso : petits écrans, réseau faible, utilisateurs parfo
 16. **Tontine au quotidien** : recherche de membres (sans accents), correction du nom ou du numéro d'un membre, retrait d'un membre tant que personne n'a cotisé, plusieurs tours payés d'un coup (un seul reçu, une seule référence Mobile Money), note sur une cotisation, tirage au sort de l'ordre des tours, échange de deux tours avec motif, calendrier partagé sur WhatsApp, export vers l'agenda du téléphone (.ics, rappel la veille), échéances du jour et du lendemain sur l'accueil avec notification du téléphone.
 17. **Statistiques et documents** : tableau de bord du groupe (total collecté, ponctualité, tours versés, fin du cycle et reste à collecter), graphique de la collecte par tour, ponctualité de chaque membre, export Excel (CSV), relevé annuel d'un membre et attestation de versement imprimables en PDF, bilan du cycle (versé, reçu, solde de chacun), lancement du cycle suivant avec les mêmes membres, résumé de tous les groupes sur l'accueil.
 18. **Coopérative, gestion avancée** : stock en magasin par produit, ventes groupées à un acheteur avec marge (prix de vente moins prix moyen d'achat), avances aux producteurs (intrants) déduites de ce qui leur est dû, courbe de l'évolution des prix, classement des producteurs, totaux par village, recherche par nom ou village, bon de paiement envoyé par SMS ou WhatsApp, campagnes (saisons) et objectifs de collecte avec barre d'avancement.
+19. **Appli, compte et confort** : mode sombre, gros texte, lecture à voix haute des montants et des reçus (🔊), verrouillage de l'appli par un code propre au téléphone, changement de son nom, liste des téléphones vérifiés (en oublier un), « Déconnecter tous les autres téléphones » en cas de perte ou de vol, nombre de saisies en attente d'envoi dans l'en-tête (toucher pour envoyer), aide pas à pas, montants rapides (montant habituel en un geste).
 7. **Lien de consultation** partagé sur WhatsApp : chaque membre voit les comptes et l'historique, sans compte et sans rien pouvoir modifier. Le lien peut être remplacé s'il a trop circulé.
 
 L'application **ne détient ni ne transfère d'argent** : elle enregistre les paiements faits par Mobile Money ou en espèces. Avant d'intégrer un paiement dans l'app, vérifier la réglementation BCEAO sur les services de paiement.
@@ -65,4 +66,6 @@ Une seule image Docker (`Dockerfile`) sert l'API et l'application. Variables : `
 
 ## Limites connues
 - Un seul téléphone écrit par groupe (celui du trésorier). Plusieurs saisisseurs demanderont une fusion des journaux.
+- Les rappels d'échéance ne s'affichent qu'à l'ouverture de l'appli (pas de serveur de notifications).
+- Le verrouillage de l'appli est un verrou de confort : il protège d'un regard curieux, pas d'une personne qui fouille la mémoire du téléphone.
 - Pas de pénalités de retard ni de délai de grâce : à définir avec les tontines rencontrées sur le terrain.

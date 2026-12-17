@@ -24,6 +24,8 @@ export function messageErreur(e: unknown): string {
   return 'Erreur inattendue.';
 }
 
+export interface AppareilVerifie { id: string; nom: string; creeLe: string; vuLe: string; actuel: boolean }
+
 export type ResultatConnexion =
   | { otpRequis: true; message: string }
   | { otpRequis: false; session: Session; appareil: string | null };
@@ -47,6 +49,19 @@ export class ApiService {
     const b = r.body!;
     if (r.status === 202 || b.otpRequis) return { otpRequis: true, message: b.message ?? 'Un code a été envoyé par SMS.' };
     return { otpRequis: false, session: { jeton: b.jeton, utilisateur: b.utilisateur }, appareil: b.appareil ?? null };
+  }
+  changerNom(nom: string) {
+    return firstValueFrom(this.http.put<Session>(`${this.base}/compte/nom`, { nom }));
+  }
+  /** appareil : jeton de ce téléphone, pour que le serveur le marque « ce téléphone ». */
+  mesAppareils(appareil: string | null) {
+    return firstValueFrom(this.http.get<AppareilVerifie[]>(`${this.base}/compte/appareils`, { headers: appareil ? { 'X-Appareil': appareil } : {} }));
+  }
+  oublierAppareil(id: string) {
+    return firstValueFrom(this.http.delete<{ message: string }>(`${this.base}/compte/appareils/${id}`));
+  }
+  deconnecterPartout() {
+    return firstValueFrom(this.http.post<Session & { appareil: string }>(`${this.base}/compte/deconnecter-partout`, {}));
   }
   mesGroupes() {
     return firstValueFrom(this.http.get<{ id: string; nom: string; nbEvenements: number }[]>(`${this.base}/groupes`));

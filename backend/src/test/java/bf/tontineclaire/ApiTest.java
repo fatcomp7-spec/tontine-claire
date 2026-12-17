@@ -172,6 +172,38 @@ class ApiTest {
     }
 
     @Test
+    void monCompteNomTelephonesEtDeconnexionPartout() throws Exception {
+        String tel = telephone();
+        mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"));
+        var r = json.readTree(mvc.perform(post("/api/auth/inscription").header("User-Agent", "Mozilla/5.0 (Linux; Android 14) Chrome/140")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"Awa\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\",\"otp\":\"" + sms.dernierCode("226" + tel) + "\"}"))
+            .andReturn().getResponse().getContentAsString());
+        String ancien = "Bearer " + r.get("jeton").asString();
+        String appareil = r.get("appareil").asString();
+
+        // Changer son nom : nouveau jeton avec le nouveau nom.
+        mvc.perform(put("/api/compte/nom").header("Authorization", ancien).contentType(MediaType.APPLICATION_JSON).content("{\"nom\":\"Awa Ouédraogo\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.utilisateur.nom").value("Awa Ouédraogo"));
+
+        // Liste des téléphones : celui qui demande est marqué.
+        mvc.perform(get("/api/compte/appareils").header("Authorization", ancien).header("X-Appareil", appareil))
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].nom").value("Android · Chrome"))
+            .andExpect(jsonPath("$[0].actuel").value(true));
+
+        Thread.sleep(1100); // le jeton coupé doit dater d'une seconde antérieure
+        String nouveau = "Bearer " + json.readTree(mvc.perform(post("/api/compte/deconnecter-partout").header("Authorization", ancien))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("jeton").asString();
+        mvc.perform(get("/api/groupes").header("Authorization", ancien)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/groupes").header("Authorization", nouveau)).andExpect(status().isOk());
+        // L'ancien téléphone a été oublié : seul celui qui a tout coupé reste.
+        String id = json.readTree(mvc.perform(get("/api/compte/appareils").header("Authorization", nouveau))
+            .andExpect(jsonPath("$.length()").value(1)).andReturn().getResponse().getContentAsString()).get(0).get("id").asString();
+        mvc.perform(delete("/api/compte/appareils/" + id).header("Authorization", nouveau)).andExpect(status().isOk());
+        mvc.perform(get("/api/compte/appareils").header("Authorization", nouveau)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void laBaseRefuseModificationEtSuppression() {
         assertThatThrownBy(() -> db.sql("update evenements set type = 'cotisation'").update()).hasMessageContaining("ni modifié ni effacé");
         assertThatThrownBy(() -> db.sql("delete from evenements").update()).hasMessageContaining("ni modifié ni effacé");

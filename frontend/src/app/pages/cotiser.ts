@@ -3,10 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MODES, Mode, calendrier, cotisationsValides, dateFr, fcfa, nouvelId, tourEnCours, verifierCotisation } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
+import { MontantsRapides } from './montants-rapides';
 
 @Component({
   selector: 'app-cotiser',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, MontantsRapides],
   template: `
     <a class="retour" [routerLink]="['/g', gid()]">← Retour</a>
     <h1>Enregistrer une cotisation</h1>
@@ -39,6 +40,7 @@ import { GroupesService } from '../services/groupes.service';
         }
         <label for="montant">Montant {{ nbTours() > 1 ? 'par tour' : '' }} (F CFA)</label>
         <input id="montant" name="montant" type="number" inputmode="numeric" min="1" [(ngModel)]="montant" aria-describedby="montant-lu">
+        <app-montants-rapides [habituel]="etat().groupe?.montant ?? null" (choisi)="montant = $event" />
         <div id="montant-lu" class="montant-lu">{{ montant > 0 ? fcfa(montant) : '' }}</div>
         <fieldset>
           <legend>Comment ?</legend>

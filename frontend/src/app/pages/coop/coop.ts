@@ -10,12 +10,16 @@ import {
 import { messageErreur } from '../../services/api.service';
 import { AvisService } from '../../services/avis.service';
 import { GroupesService } from '../../services/groupes.service';
+import { PreferencesService, montantParle } from '../../services/preferences.service';
+import { MontantsRapides } from '../montants-rapides';
 
 /** Base commune : l'état de la coopérative, recalculé à chaque écriture. */
 @Directive()
 abstract class PageCoop {
   protected service = inject(GroupesService);
   protected avis = inject(AvisService);
+  prefs = inject(PreferencesService);
+  parle = montantParle;
   gid = input.required<string>();
   fcfa = fcfa; kg = kg; dateFr = dateFr; telAffiche = telAffiche; modes = MODES; listeModes = Object.entries(MODES);
   qualites = Object.entries(QUALITES) as [Qualite, string][];
@@ -145,6 +149,9 @@ export class CoopCollecte extends PageCoop {
         <div>{{ c.produit }} · qualité {{ c.qualite }} · {{ fcfa(c.prixKg) }}/kg</div>
         <div><strong>{{ fcfa(c.montant) }}</strong> · {{ dateFr(c.date) }}</div>
       </div>
+      @if (prefs.voix() && prefs.peutParler()) {
+        <button class="secondaire" (click)="prefs.parler(p()?.nom + ' : ' + c.poidsKg + ' kilos de ' + c.produit + ', ' + parle(c.montant) + '.')">🔊 Écouter le bon</button>
+      }
       @if (tel(p()?.tel ?? '')) {
         <a class="bouton" [href]="'sms:' + tel(p()!.tel) + '?body=' + texte()">✉️ Envoyer le bon par SMS</a>
         <a class="bouton secondaire" [href]="'https://wa.me/' + telIntl(p()!.tel) + '?text=' + texte()" target="_blank" rel="noopener">💬 Par WhatsApp</a>
@@ -200,7 +207,7 @@ export class CoopProducteurs extends PageCoop {
 
 @Component({
   selector: 'app-coop-producteur',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, MontantsRapides],
   template: `
     <a class="retour" [routerLink]="['/c', gid(), 'producteurs']">← Producteurs</a>
     @if (c(); as c) {
@@ -216,6 +223,7 @@ export class CoopProducteurs extends PageCoop {
         <form class="carte" (ngSubmit)="payer()">
           <h2 class="sans-marge">Payer le producteur</h2>
           <label for="m">Montant (F CFA)</label><input id="m" name="m" type="number" inputmode="numeric" [(ngModel)]="montant">
+          <app-montants-rapides [habituel]="c.reste" [montants]="[5000, 10000, 25000, 50000, 100000]" (choisi)="montant = $event" />
           <fieldset><legend>Comment ?</legend><div class="choix">@for (m of listeModes; track m[0]) { <label><input type="radio" name="mode" [value]="m[0]" [(ngModel)]="mode"> {{ m[1] }}</label> }</div></fieldset>
           @if (mode !== 'especes') { <label for="ref">Référence de la transaction</label><input id="ref" name="ref" [(ngModel)]="ref"> }
           @if (erreurs().length) { <div class="erreurs" role="alert">@for (x of erreurs(); track x) { <div>{{ x }}</div> }</div> }
@@ -230,6 +238,7 @@ export class CoopProducteurs extends PageCoop {
           <h2 class="sans-marge">Avance au producteur</h2>
           <p class="discret">Engrais, semences ou argent avancés : déduits de ce que la coopérative lui devra.</p>
           <label for="am">Montant (F CFA)</label><input id="am" name="am" type="number" inputmode="numeric" [(ngModel)]="aMontant">
+          <app-montants-rapides [montants]="[5000, 10000, 25000, 50000]" (choisi)="aMontant = $event" />
           <label for="amotif">Objet</label><input id="amotif" name="amotif" [(ngModel)]="aMotif" placeholder="Ex. : 2 sacs d'engrais NPK">
           <fieldset><legend>Comment ?</legend><div class="choix">@for (m of listeModes; track m[0]) { <label><input type="radio" name="amode" [value]="m[0]" [(ngModel)]="aMode"> {{ m[1] }}</label> }</div></fieldset>
           @if (aMode !== 'especes') { <label for="aref">Référence de la transaction</label><input id="aref" name="aref" [(ngModel)]="aRef"> }
@@ -550,6 +559,9 @@ export class CoopCampagne extends PageCoop {
         <div>{{ dateFr(p.date) }} · {{ modes[p.mode] }}{{ p.ref ? ' · ' + p.ref : '' }}</div>
         <div class="discret">{{ (compte()?.reste ?? 0) > 0 ? 'Reste dû : ' + fcfa(compte()!.reste) : 'Tout est payé' }}</div>
       </div>
+      @if (prefs.voix() && prefs.peutParler()) {
+        <button class="secondaire" (click)="prefs.parler(prod()?.nom + ' a reçu ' + parle(p.montant) + '.')">🔊 Écouter le bon</button>
+      }
       @if (tel(prod()?.tel ?? '')) {
         <a class="bouton" [href]="'sms:' + tel(prod()!.tel) + '?body=' + texte()">✉️ Envoyer le bon par SMS</a>
         <a class="bouton secondaire" [href]="'https://wa.me/' + telIntl(prod()!.tel) + '?text=' + texte()" target="_blank" rel="noopener">💬 Par WhatsApp</a>
