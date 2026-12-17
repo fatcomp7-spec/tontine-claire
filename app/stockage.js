@@ -32,3 +32,12 @@ export function importer(texte) {
   if (!d || typeof d.groupes !== 'object') throw new Error('Fichier non reconnu');
   ecrire(d);
 }
+
+// Petit espace clé/valeur pour la synchronisation (session, compteur d'envoi, jetons).
+export const memoire = {
+  get(k) { try { return JSON.parse(localStorage.getItem('tc-sync:' + k)); } catch { return null; } },
+  set(k, v) { localStorage.setItem('tc-sync:' + k, JSON.stringify(v)); },
+};
+// Copie locale d'un groupe consulté par un membre (pour le revoir sans réseau).
+export function vueEnCache(gid) { return memoire.get('vue:' + gid); }
+export function garderVue(gid, journal) { memoire.set('vue:' + gid, { journal, le: new Date().toISOString() }); }

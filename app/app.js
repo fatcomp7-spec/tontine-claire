@@ -1,5 +1,9 @@
 import * as T from './tontine.js';
 import * as S from './stockage.js';
+import { creerSync } from './sync.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+const sync = creerSync({ url: SUPABASE_URL, cle: SUPABASE_ANON_KEY, memoire: S.memoire });
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,6 +12,30 @@ const retour = (href, texte = '← Retour') => `<a class="retour" href="${href}"
 
 function ajouter(gid, type, donnees) {
   S.ajouter(gid, T.evenement(type, donnees));
+  synchroniser(gid);
+}
+
+// Envoie en arrière-plan ; en cas d'échec (pas de réseau), on réessaiera plus tard.
+const enCours = new Set();
+async function synchroniser(gid) {
+  if (!sync.actif || enCours.has(gid) || !navigator.onLine) return;
+  enCours.add(gid);
+  try { await sync.pousser(gid, S.journal(gid)); }
+  catch (e) { console.warn('Synchronisation reportée :', e.message); }
+  finally { enCours.delete(gid); majEtatSync(gid); }
+}
+function synchroniserTout() { S.listeGroupes().forEach(({ id }) => synchroniser(id)); }
+
+function majEtatSync(gid) {
+  const el = document.getElementById('etatSync');
+  if (!el || el.dataset.gid !== gid) return;
+  const n = sync.enAttente(gid, S.journal(gid));
+  el.innerHTML = n ? `⏳ ${n} action(s) en attente d'envoi (pas de réseau)` : '☁️ Tout est sauvegardé en ligne';
+  el.className = n ? 'discret ko' : 'discret ok';
+}
+
+function lienConsultation(gid, jeton) {
+  return `${location.origin}${location.pathname}#/voir/${gid}/${jeton}`;
 }
 
 // ---------- Écrans ----------
@@ -93,7 +121,65 @@ function ecranGroupe(gid) {
       <a class="bouton" href="#/g/${gid}/tours"><span>📅</span>Tours</a>
       <a class="bouton" href="#/g/${gid}/journal"><span>📖</span>Historique</a>
     </div>
-    <p class="discret">${T.fcfa(g.montant)} par personne · ${T.FREQUENCES[g.frequence].label.toLowerCase()}</p>`;
+    <p class="discret">${T.fcfa(g.montant)} par personne · ${T.FREQUENCES[g.frequence].label.toLowerCase()}</p>
+    ${sync.actif ? `
+      <p id="etatSync" data-gid="${gid}" class="discret"></p>
+      <button class="secondaire" id="partager">🔗 Partager le lien de consultation</button>
+      <p class="discret">Avec ce lien, chaque membre voit les comptes et l'historique sur son téléphone, sans pouvoir rien modifier.</p>`
+      : '<p class="discret">Sauvegarde en ligne non activée : les données restent sur ce téléphone.</p>'}`;
+  if (!sync.actif) return;
+  majEtatSync(gid);
+  synchroniser(gid);
+  document.getElementById('partager').onclick = async () => {
+    try {
+      await sync.pousser(gid, S.journal(gid));
+      const jeton = await sync.jetonLecture(gid);
+      const texte = `${g.nom} : voici les comptes de notre tontine, visibles par tous. ${lienConsultation(gid, jeton)}`;
+      location.href = `https://wa.me/?text=${encodeURIComponent(texte)}`;
+    } catch {
+      alert('Il faut du réseau pour créer le lien. Réessayez plus tard.');
+    }
+  };
+}
+
+// Page en lecture seule pour les membres (ouverte depuis le lien de consultation).
+async function ecranVue(gid, jeton) {
+  const cle = `${gid}:${jeton}`;
+  let vue = S.vueEnCache(cle);
+  const afficher = (horsLigne) => {
+    if (!vue) { app.innerHTML = '<h1>Pas de réseau</h1><p>Ouvrez ce lien quand vous aurez du réseau.</p>'; return; }
+    const etat = T.etatGroupe(vue.journal);
+    if (!etat.groupe) { app.innerHTML = '<h1>Lien invalide</h1><p>Demandez un nouveau lien au trésorier.</p>'; return; }
+    const t = T.tourEnCours(etat);
+    const nom = (id) => etat.membres.find((m) => m.id === id)?.nom || '?';
+    app.innerHTML = `
+      <h1>${esc(etat.groupe.nom)}</h1>
+      <p class="discret">👁 Consultation · ${horsLigne ? `hors ligne, données du ${T.dateFr(vue.le)}` : 'à jour'}</p>
+      ${t ? `<div class="carte">
+        <div class="discret">Tour n°${t.numero} · ${T.dateFr(t.date)} · pour <strong>${esc(t.beneficiaire.nom)}</strong></div>
+        <div class="gros">${T.fcfa(t.collecte)} <span class="discret">/ ${T.fcfa(t.pot)}</span></div>
+        ${t.versement ? '<div class="ok">✅ Versé</div>' : t.manquants.length ? `<div class="ko">Manque : ${t.manquants.map((m) => esc(m.nom)).join(', ')}</div>` : '<div class="ok">Tout le monde a cotisé ✅</div>'}
+      </div>` : ''}
+      <h2>Membres</h2>
+      <div class="carte"><ul class="liste">${etat.membres.map((m) => {
+        const r = T.releveMembre(etat, m.id);
+        return `<li><span><strong>${esc(m.nom)}</strong><br><span class="discret">Versé ${T.fcfa(r.totalVerse)} · son tour : n°${r.sonTour.numero} le ${T.dateFr(r.sonTour.date)}</span></span>
+          ${r.toursEnRetard.length ? '<span class="badge ko">Retard</span>' : '<span class="badge ok">À jour</span>'}</li>`;
+      }).join('')}</ul></div>
+      <h2>Historique</h2>
+      <div class="carte"><ul class="liste journal">${[...vue.journal].reverse().map((e) => {
+        const c = e.type === 'cotisation' ? etat.cotisations.find((x) => x.id === e.cotisationId) : null;
+        return `<li><span class="discret">${T.dateFr(e.date)}</span><span class="${c?.annulee ? 'barree' : ''}">${esc((LIBELLES[e.type] || (() => e.type))(e, nom))}</span></li>`;
+      }).join('')}</ul></div>`;
+  };
+  afficher(true);
+  if (!sync.actif) return;
+  try {
+    const journal = await sync.lireAvecJeton(gid, jeton);
+    if (journal.length) { S.garderVue(cle, journal); vue = S.vueEnCache(cle); }
+    else vue = { journal: [], le: new Date().toISOString() }; // lien faux ou révoqué
+    afficher(false);
+  } catch { /* pas de réseau : on garde la copie locale */ }
 }
 
 function ecranMembres(gid) {
@@ -287,6 +373,7 @@ function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
   window.scrollTo(0, 0);
   if (p[0] === 'nouveau') return ecranNouveau();
+  if (p[0] === 'voir' && p[1] && p[2]) return ecranVue(p[1], p[2]);
   if (p[0] === 'g' && p[1] && S.journal(p[1]).length) {
     const [, gid, ecran, mid] = p;
     if (ecran === 'membres') return ecranMembres(gid);
@@ -301,8 +388,9 @@ function route() {
 
 window.addEventListener('hashchange', route);
 const majReseau = () => (document.getElementById('reseau').hidden = navigator.onLine);
-window.addEventListener('online', majReseau);
+window.addEventListener('online', () => { majReseau(); synchroniserTout(); });
 window.addEventListener('offline', majReseau);
 majReseau();
 route();
+synchroniserTout();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
