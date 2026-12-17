@@ -9,6 +9,10 @@ import { Nouveau } from './pages/nouveau';
 import { Releve } from './pages/releve';
 import { Tours } from './pages/tours';
 import { Vue } from './pages/vue';
+import { Reglement } from './pages/reglement';
+import { Retards } from './pages/retards';
+import { Caisse } from './pages/caisse';
+import { Recu } from './pages/recu';
 import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
 
@@ -39,6 +43,10 @@ export const routes: Routes = [
   { path: 'g/:gid/tours', component: Tours },
   { path: 'g/:gid/journal', component: Journal },
   { path: 'g/:gid/m/:mid', component: Releve },
+  { path: 'g/:gid/reglement', component: Reglement },
+  { path: 'g/:gid/retards', component: Retards },
+  { path: 'g/:gid/caisse', component: Caisse },
+  { path: 'g/:gid/recu/:cid', component: Recu },
   { path: 'voir/:gid/:jeton', component: Vue },
   { path: '**', redirectTo: '' },
 ];
