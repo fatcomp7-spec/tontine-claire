@@ -14,7 +14,7 @@ import { GroupesService } from '../services/groupes.service';
     @if (etat().groupe; as g) {
       <h1>{{ g.nom }}</h1>
       @if (tour(); as t) {
-        <div class="carte">
+        <div class="carte vedette">
           <div class="discret">Tour n°{{ t.numero }} sur {{ etat().membres.length }} · {{ dateFr(t.date) }}</div>
           <div>Bénéficiaire : <strong>{{ t.beneficiaire.nom }}</strong></div>
           <div class="gros">{{ fcfa(t.collecte) }} <span class="discret">/ {{ fcfa(t.pot) }}</span></div>
@@ -31,12 +31,12 @@ import { GroupesService } from '../services/groupes.service';
         <div class="carte">Ajoutez les membres pour créer le calendrier des tours.</div>
       }
       <div class="grille">
-        <a class="bouton" [routerLink]="['/g', gid(), 'cotiser']"><span aria-hidden="true">💰</span>Cotisation</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'membres']"><span aria-hidden="true">👥</span>Membres</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'tours']"><span aria-hidden="true">📅</span>Tours</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'journal']"><span aria-hidden="true">📖</span>Historique</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'retards']"><span aria-hidden="true">⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'caisse']"><span aria-hidden="true">🏦</span>Caisse et prêts</a>
+        <a class="bouton c-cotisation" [routerLink]="['/g', gid(), 'cotiser']"><span aria-hidden="true">💰</span>Enregistrer une cotisation</a>
+        <a class="bouton c-membres" [routerLink]="['/g', gid(), 'membres']"><span aria-hidden="true">👥</span>Membres</a>
+        <a class="bouton c-tours" [routerLink]="['/g', gid(), 'tours']"><span aria-hidden="true">📅</span>Tours</a>
+        <a class="bouton c-historique" [routerLink]="['/g', gid(), 'journal']"><span aria-hidden="true">📖</span>Historique</a>
+        <a class="bouton c-retards" [routerLink]="['/g', gid(), 'retards']"><span aria-hidden="true">⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
+        <a class="bouton c-caisse" [routerLink]="['/g', gid(), 'caisse']"><span aria-hidden="true">🏦</span>Caisse et prêts</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>

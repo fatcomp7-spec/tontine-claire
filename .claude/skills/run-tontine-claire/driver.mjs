@@ -78,7 +78,7 @@ try {
 
   // Cotisation (cash) -> receipt.
   const groupe = () => page.goto(`${base}/#/g/${gid}`);
-  await page.getByRole('link', { name: /Cotisation/ }).click();
+  await page.getByRole('link', { name: /cotisation/i }).click();
   await page.getByRole('heading', { name: /cotisation/i }).waitFor();
   await shot('04-cotiser');
   await page.getByRole('button', { name: /Enregistrer/ }).click();
