@@ -209,7 +209,7 @@ public class AdminController {
     public List<Map<String, Object>> tontines(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "") String statut,
                                               @RequestParam(defaultValue = "") String activite) {
         return liste("""
-            select id, nom, statut, montant, frequence, tresorier_nom, tresorier_telephone, nb_membres, total_cotise,
+            select id, nom, genre, kg_collectes, statut, montant, frequence, tresorier_nom, tresorier_telephone, nb_membres, total_cotise,
                    total_commissions, commission, derniere_activite, cree_le
             from tontines_vue
             where (? = '' or nom ilike '%' || ? || '%' or tresorier_nom ilike '%' || ? || '%' or tresorier_telephone like '%' || ? || '%')

@@ -13,6 +13,8 @@ import { Reglement } from './pages/reglement';
 import { Retards } from './pages/retards';
 import { Caisse } from './pages/caisse';
 import { Recu } from './pages/recu';
+import { Rapport } from './pages/rapport';
+import { CoopBon, CoopCollecte, CoopJournal, CoopPrix, CoopProducteur, CoopProducteurs, CoopTableau } from './pages/coop/coop';
 import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
 
@@ -47,6 +49,14 @@ export const routes: Routes = [
   { path: 'g/:gid/retards', component: Retards },
   { path: 'g/:gid/caisse', component: Caisse },
   { path: 'g/:gid/recu/:cid', component: Recu },
+  { path: 'rapport/:gid', component: Rapport },
+  { path: 'c/:gid', component: CoopTableau },
+  { path: 'c/:gid/collecte', component: CoopCollecte },
+  { path: 'c/:gid/bon/:cid', component: CoopBon },
+  { path: 'c/:gid/producteurs', component: CoopProducteurs },
+  { path: 'c/:gid/p/:pid', component: CoopProducteur },
+  { path: 'c/:gid/prix', component: CoopPrix },
+  { path: 'c/:gid/journal', component: CoopJournal },
   { path: 'voir/:gid/:jeton', component: Vue },
   { path: '**', redirectTo: '' },
 ];
