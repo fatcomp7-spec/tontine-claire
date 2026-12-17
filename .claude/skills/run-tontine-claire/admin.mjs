@@ -5,6 +5,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { connecter, creerCompte, garderAppareil, reprendreAppareil } from './compte.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4200';
 const out = resolve(process.argv[3] ?? 'shots');
@@ -16,7 +17,9 @@ const suffixe = String(Date.now()).slice(-6);
 const browser = await chromium.launch();
 const erreurs = [];
 const nouvellePage = async (viewport) => {
-  const p = await (await browser.newContext({ viewport })).newPage();
+  const contexte = await browser.newContext({ viewport });
+  await reprendreAppareil(contexte, SUPER_ADMIN); // phone already verified on a previous run: no SMS code needed
+  const p = await contexte.newPage();
   p.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
   p.on('pageerror', (e) => erreurs.push(e.message));
   p.on('dialog', (d) => d.accept());
@@ -31,19 +34,12 @@ const aller = async (chemin) => { await page.goto(`${base}/#${chemin}`); await p
 try {
   // Super admin account: register, or log in if it already exists.
   await page.goto(base);
-  await page.getByRole('link', { name: /Se connecter \/ créer un compte/ }).click();
-  await page.fill('#nom', 'Super Admin');
-  await page.fill('#tel', SUPER_ADMIN);
-  await page.fill('#pin', PIN);
-  await page.getByRole('button', { name: 'Créer mon compte' }).click();
-  const ok = await page.getByText('Connecté :').waitFor({ timeout: 8000 }).then(() => true, () => false);
-  if (!ok) {
+  // Signup answers « déjà un compte » (409) when the account exists: then log in instead.
+  if (!(await creerCompte(page, { nom: 'Super Admin', tel: SUPER_ADMIN, pin: PIN }))) {
     await page.getByRole('button', { name: "J'ai déjà un compte" }).click();
-    await page.fill('#tel', SUPER_ADMIN);
-    await page.fill('#pin', PIN);
-    await page.getByRole('button', { name: 'Me connecter' }).click();
-    await page.getByText('Connecté :').waitFor({ timeout: 20000 });
+    console.log('login', await connecter(page, { tel: SUPER_ADMIN, pin: PIN }) === 'otp' ? 'with SMS code' : 'on a known device');
   }
+  await garderAppareil(page, SUPER_ADMIN);
   await page.getByRole('link', { name: /Espace administration/ }).waitFor();
   console.log('super admin connected');
 

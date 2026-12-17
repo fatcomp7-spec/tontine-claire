@@ -11,6 +11,7 @@ import { Caisse } from './pages/caisse';
 import { Recu } from './pages/recu';
 import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
+import { compteGuard } from './services/stockage.service';
 
 export const routes: Routes = [
   { path: '', component: Accueil },
@@ -32,7 +33,7 @@ export const routes: Routes = [
       { path: 'parametres', loadComponent: () => import('./pages/admin/autres').then((m) => m.AdminParametres) },
     ],
   },
-  { path: 'nouveau', component: Nouveau },
+  { path: 'nouveau', component: Nouveau, canActivate: [compteGuard] },
   { path: 'g/:gid', component: GroupePage },
   { path: 'g/:gid/membres', loadComponent: () => import('./pages/membres').then((m) => m.Membres) },
   { path: 'g/:gid/cotiser', loadComponent: () => import('./pages/cotiser').then((m) => m.Cotiser) },

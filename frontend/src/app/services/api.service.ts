@@ -24,16 +24,29 @@ export function messageErreur(e: unknown): string {
   return 'Erreur inattendue.';
 }
 
+export type ResultatConnexion =
+  | { otpRequis: true; message: string }
+  | { otpRequis: false; session: Session; appareil: string | null };
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
   private base = '/api';
 
-  inscription(nom: string, telephone: string, pin: string) {
-    return firstValueFrom(this.http.post<Session>(`${this.base}/auth/inscription`, { nom, telephone, pin }));
+  /** Inscription, étape 1 : le serveur envoie un code par SMS au numéro. */
+  demanderCodeInscription(telephone: string) {
+    return firstValueFrom(this.http.post<{ message: string }>(`${this.base}/auth/otp/inscription`, { telephone }));
   }
-  connexion(telephone: string, pin: string) {
-    return firstValueFrom(this.http.post<Session>(`${this.base}/auth/connexion`, { telephone, pin }));
+  inscription(nom: string, telephone: string, pin: string, otp: string) {
+    return firstValueFrom(this.http.post<Session & { appareil?: string }>(`${this.base}/auth/inscription`, { nom, telephone, pin, otp }));
+  }
+  /** Sur un téléphone pas encore vérifié, le serveur répond 202 et envoie un code SMS : rappeler avec otp. */
+  async connexion(telephone: string, pin: string, appareil: string | null, otp?: string): Promise<ResultatConnexion> {
+    const r = await firstValueFrom(this.http.post<Session & { appareil?: string } & { otpRequis?: boolean; message?: string }>(
+      `${this.base}/auth/connexion`, { telephone, pin, appareil, otp }, { observe: 'response' }));
+    const b = r.body!;
+    if (r.status === 202 || b.otpRequis) return { otpRequis: true, message: b.message ?? 'Un code a été envoyé par SMS.' };
+    return { otpRequis: false, session: { jeton: b.jeton, utilisateur: b.utilisateur }, appareil: b.appareil ?? null };
   }
   mesGroupes() {
     return firstValueFrom(this.http.get<{ id: string; nom: string; nbEvenements: number }[]>(`${this.base}/groupes`));

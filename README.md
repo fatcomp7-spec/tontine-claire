@@ -13,7 +13,7 @@ Pensé pour le Burkina Faso : petits écrans, réseau faible, utilisateurs parfo
 3. Cotisations en espèces, Orange Money ou Moov Money. Pour Mobile Money, la référence de transaction est obligatoire et ne peut pas servir deux fois.
 4. Relevé de chaque membre, envoyé par SMS ou WhatsApp en un clic.
 5. Historique complet : **rien ne s'efface**. Une erreur se corrige par une annulation avec motif, visible de tous.
-6. Compte trésorier par **numéro de téléphone + code PIN** (pas de SMS payant) : sauvegarde en ligne et récupération sur un autre téléphone.
+6. Compte trésorier par **numéro de téléphone + code PIN**, numéro vérifié par **code SMS** à l'inscription ; un code SMS est redemandé seulement à la connexion depuis un nouveau téléphone. Le compte est obligatoire pour créer un groupe ; il sert aussi à sauvegarder en ligne et à tout retrouver sur un autre téléphone.
 9. **Règlement du groupe** : délai de grâce, pénalité par retard, règles écrites, visibles des membres.
 10. **Pénalités de retard** calculées automatiquement (impayé ou payé après la date limite), encaissement dans la caisse.
 11. **Retards et rappels** : liste des membres à relancer, message de rappel prêt à envoyer par SMS ou WhatsApp.
@@ -54,7 +54,9 @@ cd backend && mvn test                          # API + base (nécessite une bas
 ```
 
 ## Mise en ligne (petit budget)
-Une seule image Docker (`Dockerfile`) sert l'API et l'application. Variables : `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum), `SUPER_ADMIN_TELEPHONE`, `PORT`.
+Une seule image Docker (`Dockerfile`) sert l'API et l'application. Variables : `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum), `SUPER_ADMIN_TELEPHONE`, `PORT`, `SMS_MODE`.
+
+**SMS** : `SMS_MODE=test` (seul mode pour l'instant, par défaut) n'envoie aucun SMS : le code est écrit dans le journal du serveur (`[SMS test] à +226… : … votre code est 123456`). Un avertissement le rappelle au démarrage. Avant d'ouvrir à de vrais clients, brancher un fournisseur SMS dans `EnvoiSms.java`. Limites : un code par minute et 5 par heure et par numéro ; un code expire après 10 minutes et tombe après 5 essais ratés.
 - **Gratuit pour une démo** : Render (service web gratuit, se met en veille) + PostgreSQL gratuit chez Neon. Le premier chargement après une veille prend environ une minute.
 - **Pour le pilote** : un petit serveur (VPS ≈ 4 à 6 € par mois, soit ≈ 2 600 à 4 000 F CFA) avec `docker compose`.
 

@@ -24,6 +24,7 @@ import { StockageService } from '../services/stockage.service';
         <p class="discret">Créez le premier : une tontine (montant, date du premier tour) ou une coopérative (produits collectés). Les membres viennent ensuite.</p></div>
     }
     <a class="bouton" routerLink="/nouveau">➕ Nouvelle tontine ou coopérative</a>
+    @if (!session()) { <p class="discret">Un compte trésorier (numéro vérifié par SMS) est nécessaire pour créer un groupe.</p> }
 
     <h2>Compte trésorier</h2>
     @if (session(); as s) {
@@ -35,7 +36,7 @@ import { StockageService } from '../services/stockage.service';
       <a class="bouton secondaire" routerLink="/compte/pin">🔑 Changer mon code</a>
       <button class="secondaire" (click)="deconnecter()">Se déconnecter de ce téléphone</button>
     } @else {
-      <p class="discret">Créez un compte (numéro + code) pour sauvegarder en ligne, partager les comptes avec les membres et retrouver vos tontines sur un autre téléphone.</p>
+      <p class="discret">Créez un compte (numéro + code secret, vérifié par SMS) pour créer des groupes, sauvegarder en ligne, partager les comptes avec les membres et retrouver vos tontines sur un autre téléphone.</p>
       <a class="bouton secondaire" routerLink="/compte">🔐 Se connecter / créer un compte</a>
     }
 

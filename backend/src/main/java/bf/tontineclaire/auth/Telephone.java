@@ -11,4 +11,11 @@ public final class Telephone {
         if (c.length() == 8) c = "226" + c;
         return c.length() >= 10 && c.length() <= 15 ? c : null;
     }
+
+    /** Numéro normalisé, lisible : « +226 70 11 22 33 ». */
+    public static String afficher(String tel) {
+        if (tel != null && tel.length() == 11 && tel.startsWith("226"))
+            return "+226 " + tel.substring(3).replaceAll("(\\d{2})(?=\\d)", "$1 ");
+        return "+" + tel;
+    }
 }

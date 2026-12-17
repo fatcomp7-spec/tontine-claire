@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import bf.tontineclaire.auth.EnvoiSms;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +26,10 @@ import tools.jackson.databind.ObjectMapper;
 class AdminTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired EnvoiSms sms;
+    @Autowired JdbcClient db;
+    /** Téléphones vérifiés pendant ces tests (jeton d'appareil par numéro). */
+    private static final Map<String, String> APPAREILS = new ConcurrentHashMap<>();
 
     private JsonNode appel(MockHttpServletRequestBuilder r, String auth, String corps, int statut) throws Exception {
         if (auth != null) r.header("Authorization", auth);
@@ -30,10 +38,25 @@ class AdminTest {
         return s.isEmpty() ? null : json.readTree(s);
     }
     private JsonNode compte(String tel) throws Exception {
-        var r = mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"nom\":\"N" + tel + "\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}")).andReturn().getResponse();
-        if (r.getStatus() == 409) return appel(post("/api/auth/connexion"), null, "{\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}", 200);
-        return json.readTree(r.getContentAsString());
+        // La base de test est gardée d'un lancement à l'autre : on oublie les anciens codes pour ne pas buter sur la limite d'envois.
+        db.sql("delete from codes_otp where telephone = ?").param("226" + tel).update();
+        var d = mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"))
+            .andReturn().getResponse();
+        if (d.getStatus() == 409) return connecter(tel, "2580");
+        var c = appel(post("/api/auth/inscription"), null, "{\"nom\":\"N" + tel + "\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\",\"otp\":\""
+            + sms.dernierCode("226" + tel) + "\"}", 201);
+        APPAREILS.put(tel, c.get("appareil").asString());
+        return c;
+    }
+    /** Connexion ; sur un téléphone pas encore vérifié, passe par le code SMS. */
+    private JsonNode connecter(String tel, String pin) throws Exception {
+        String corps = "{\"telephone\":\"" + tel + "\",\"pin\":\"" + pin + "\",\"appareil\":\"" + APPAREILS.getOrDefault(tel, "") + "\"";
+        var r = mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(corps + "}")).andReturn().getResponse();
+        if (r.getStatus() == 200) return json.readTree(r.getContentAsString());
+        assertThat(r.getStatus()).isEqualTo(202);
+        var c = appel(post("/api/auth/connexion"), null, corps + ",\"otp\":\"" + sms.dernierCode("226" + tel) + "\"}", 200);
+        APPAREILS.put(tel, c.get("appareil").asString());
+        return c;
     }
     private static String bearer(JsonNode c) { return "Bearer " + c.get("jeton").asString(); }
     private String tel() { return "7" + String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits())).substring(0, 7); }
@@ -150,7 +173,8 @@ class AdminTest {
         appel(post("/api/admin/utilisateurs/" + uid + "/reactiver"), sa, null, 200);
 
         String pin = appel(post("/api/admin/utilisateurs/" + uid + "/reinitialiser-pin"), sa, null, 200).get("pinTemporaire").asString();
-        var c = appel(post("/api/auth/connexion"), null, "{\"telephone\":\"" + t.get("utilisateur").get("telephone").asString() + "\",\"pin\":\"" + pin + "\"}", 200);
+        String tel8 = t.get("utilisateur").get("telephone").asString().substring(3);
+        var c = connecter(tel8, pin);
         assertThat(c.get("utilisateur").get("doitChangerPin").asBoolean()).isTrue();
         appel(post("/api/compte/pin"), bearer(c), "{\"pin\":\"8642\"}", 200);
 

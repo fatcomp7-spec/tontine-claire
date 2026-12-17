@@ -6,6 +6,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { creerCompte } from './compte.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4200';
 const out = resolve(process.argv[3] ?? 'shots');
@@ -23,12 +24,7 @@ const shot = async (nom) => { const f = `${out}/${nom}.png`; await page.screensh
 
 try {
   await page.goto(base);
-  await page.getByRole('link', { name: /Se connecter \/ créer un compte/ }).click();
-  await page.fill('#nom', 'Gérant Coop');
-  await page.fill('#tel', tel);
-  await page.fill('#pin', '2468');
-  await page.getByRole('button', { name: 'Créer mon compte' }).click();
-  await page.getByText('Connecté :').waitFor({ timeout: 20000 });
+  await creerCompte(page, { nom: 'Gérant Coop', tel, pin: '2468' });
 
   // New cooperative
   await page.getByRole('link', { name: /Nouvelle/ }).click();

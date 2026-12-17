@@ -66,7 +66,8 @@ Drive it:
 cd .claude/skills/run-tontine-claire && node driver.mjs
 ```
 
-The driver creates a treasurer account (random phone `7xxxxxxx`, PIN `2468`), creates a tontine at 5 000 F,
+The driver first checks that « Nouvelle tontine » without an account leads to the account page, then creates a treasurer
+account (random phone `7xxxxxxx`, PIN `2468`, SMS code read from the API log), creates a tontine at 5 000 F,
 adds 2 members, opens the group page, checks via `GET /api/groupes/{id}/evenements` that the 3 events
 reached the server, then records a cash cotisation and visits every treasurer page. Prints `OK` / exit 0, or `FAIL <reason>` / exit 1 plus `zz-echec.png`.
 
@@ -91,6 +92,7 @@ the first run, then reused with PIN `2468`), seeds a tontine and a cooperative, 
 1280-px screen (`a01` … `a09`) plus the dashboard on a phone (`a10`), then opens both consultation links in a
 browser with no account (`v01`, `v02`) and a fake link (`v03`, must say « Lien invalide »).
 Expected console errors: one `409` (account already exists, the script then logs in) and two `404` (fake links).
+It prints `login with SMS code` on the first run in a while, `login on a known device` afterwards.
 
 To cover another page, copy a block in `driver.mjs` — every page is reachable from the group page buttons
 (Cotisation, Membres, Tours, Historique, Retards, Caisse et prêts, Règlement).
@@ -126,6 +128,13 @@ grep -h "Tests run" target/surefire-reports/*.txt  # AdminTest 6 + ApiTest 6, ~1
   or `/compte` silently lands on the home page — use `/#/...` or click the links.
 - **Local-first app**: tontines live in `localStorage` (`tc:*` keys) and are pushed to the API by a background outbox.
   The session (JWT in `.jeton`) is in `localStorage['tc:session']`. Poll the API, don't assume an immediate write.
+- **SMS codes (OTP) are read from the API log.** The API runs with `SMS_MODE=test` (default): nothing is sent, each code is
+  logged as `[SMS test] à +226XXXXXXXX : Tontine Claire : votre code est 123456 …`. `compte.mjs` (shared by the 3 drivers)
+  greps `logs/backend.log` for it, so **the API's output must be redirected there** (as in Launch), or set `BACKEND_LOG`.
+  Signup always needs a code; login needs one only from an unknown phone (no `tc:appareil` token in localStorage).
+- **SMS limits bite when re-running**: 1 code per minute and 5 per hour per number. `admin.mjs` keeps the super admin's
+  device token in `logs/appareil-70000001.json` so reruns skip the SMS; delete that file to test the SMS login again.
+  If you hit « Trop de codes demandés », wait or `docker exec tontine-db psql -U tontine -c "delete from codes_otp"`.
 - **One account per phone**: the API refuses a number already registered, hence the random phone in the driver.
   Each driver run leaves a user + tontine in the `tontine` DB; `docker rm -f tontine-db` resets everything.
 - **`confirm()`/`alert()`** are used (logout, import errors): the driver auto-accepts dialogs.
