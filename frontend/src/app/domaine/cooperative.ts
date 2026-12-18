@@ -18,10 +18,12 @@ export interface EtatCoop {
   collectes: Collecte[]; paiements: Paiement[];
 }
 
-export function estCooperative(journal: readonly Evenement[]): boolean {
+export type Genre = 'tontine' | 'cooperative' | 'epargne';
+export function genre(journal: readonly Evenement[]): Genre {
   const g = journal.find((e) => e.type === 'groupe_cree');
-  return !!g && g.type === 'groupe_cree' && g.genre === 'cooperative';
+  return g && g.type === 'groupe_cree' && g.genre ? g.genre : 'tontine';
 }
+export function estCooperative(journal: readonly Evenement[]): boolean { return genre(journal) === 'cooperative'; }
 
 export function etatCooperative(journal: readonly Evenement[]): EtatCoop | null {
   let etat: EtatCoop | null = null;

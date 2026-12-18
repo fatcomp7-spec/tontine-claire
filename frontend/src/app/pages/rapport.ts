@@ -5,6 +5,7 @@ import { membresEnRetard, penalitesMembre, pretsEnCours, pretsEnRetard, soldeCai
 import { comptes, etatCooperative, resumeCoop, totauxParProduit } from '../domaine/cooperative';
 import { GroupesService } from '../services/groupes.service';
 import { StockageService } from '../services/stockage.service';
+import { etatEpargne, pretsEnCoursEpargne, solde as soldeEp, totalParts, valeurPartActuelle } from '../domaine/epargne';
 
 /**
  * Rapport d'activité d'un groupe, à imprimer ou enregistrer en PDF pour une ONG, un bailleur
@@ -15,14 +16,14 @@ import { StockageService } from '../services/stockage.service';
   imports: [RouterLink],
   template: `
     <div class="pas-imprime">
-      <a class="retour" [routerLink]="[coop() ? '/c' : '/g', gid()]">← Retour</a>
+      <a class="retour" [routerLink]="[coop() ? '/c' : ep() ? '/e' : '/g', gid()]">← Retour</a>
       <button (click)="imprimer()">🖨 Imprimer ou enregistrer en PDF</button>
     </div>
     <article class="rapport">
       <div class="entete-rapport">
         <div class="discret">Rapport d'activité · édité le {{ dateFr(jour) }} avec Tontine Claire</div>
         <h1>{{ nom() }}</h1>
-        <div class="discret">{{ coop() ? 'Coopérative agricole' : 'Tontine / groupe d\\'épargne' }} · créé le {{ dateFr(creeLe()) }} · trésorier : {{ tresorier() }}</div>
+        <div class="discret">{{ coop() ? 'Coopérative agricole' : ep() ? 'Groupe d\\'épargne et de crédit (AVEC)' : 'Tontine' }} · créé le {{ dateFr(creeLe()) }} · trésorier : {{ tresorier() }}</div>
       </div>
 
       @if (c(); as c) {
@@ -47,6 +48,27 @@ import { StockageService } from '../services/stockage.service';
           <tr><th>Producteur</th><th>Village</th><th>Livré</th><th>Dû</th><th>Payé</th><th>Reste</th></tr>
           @for (x of comptesCoop(); track x.producteur.id) {
             <tr><td>{{ x.producteur.nom }}</td><td>{{ x.producteur.village }}</td><td>{{ kg(x.kg) }}</td><td>{{ fcfa(x.du) }}</td><td>{{ fcfa(x.paye) }}</td><td>{{ fcfa(x.reste) }}</td></tr>
+          }
+        </table>
+      } @else if (ep(); as e) {
+        <h2>Chiffres clés</h2>
+        <table>
+          <tr><th>Membres</th><td>{{ e.membres.length }}</td></tr>
+          <tr><th>Cycle en cours</th><td>n°{{ e.cycle }} · {{ e.partages.length }} partage(s) déjà fait(s)</td></tr>
+          <tr><th>Valeur d'une part</th><td>{{ fcfa(e.config.valeurPart) }} (vaut aujourd'hui {{ fcfa(valeurPartEp()) }})</td></tr>
+          <tr><th>Parts achetées ce cycle</th><td>{{ partsEp() }} · {{ fcfa(partsEp() * e.config.valeurPart) }}</td></tr>
+          <tr><th>Caisse</th><td>{{ fcfa(caisseEp()) }}</td></tr>
+          <tr><th>Prêts accordés / en cours</th><td>{{ e.prets.length }} ({{ fcfa(pretesEp()) }}) / {{ encoursEp().length }} (reste {{ fcfa(resteEp()) }})</td></tr>
+          <tr><th>Intérêts prévus sur les prêts</th><td>{{ fcfa(interetsEp()) }} · taux {{ e.config.tauxPret }} %</td></tr>
+          <tr><th>Amendes</th><td>{{ fcfa(amendesEp()) }}</td></tr>
+          <tr><th>Fonds social</th><td>{{ fcfa(socialEp()) }} · {{ aidesEp() }} aide(s) versée(s)</td></tr>
+          <tr><th>Réunions tenues</th><td>{{ reunionsEp() }}</td></tr>
+        </table>
+        <h2>Membres</h2>
+        <table>
+          <tr><th>Membre</th><th>Parts</th><th>Épargne</th><th>Prêt en cours</th></tr>
+          @for (m of e.membres; track m.id) {
+            <tr><td>{{ m.nom }}</td><td>{{ e.parts[m.id] ?? 0 }}</td><td>{{ fcfa((e.parts[m.id] ?? 0) * e.config.valeurPart) }}</td><td>{{ fcfa(resteMembre(m.id)) }}</td></tr>
           }
         </table>
       } @else if (t().groupe; as g) {
@@ -92,7 +114,8 @@ export class Rapport {
   c = computed(() => etatCooperative(this.journal()));
   coop = computed(() => !!this.c());
   t = computed(() => etatGroupe(this.journal()));
-  nom = computed(() => this.c()?.nom ?? this.t().groupe?.nom ?? '');
+  ep = computed(() => etatEpargne(this.journal()));
+  nom = computed(() => this.c()?.nom ?? this.ep()?.config.nom ?? this.t().groupe?.nom ?? '');
   creeLe = computed(() => this.journal()[0]?.date ?? this.jour);
   tresorier = computed(() => this.stockage.session()?.utilisateur.nom ?? '—');
   nbEvenements = computed(() => this.journal().length);
@@ -103,6 +126,20 @@ export class Rapport {
   rc = computed(() => resumeCoop(this.c()!));
   produits = computed(() => totauxParProduit(this.c()!));
   comptesCoop = computed(() => comptes(this.c()!));
+
+  // Épargne (AVEC)
+  partsEp = computed(() => totalParts(this.ep()!));
+  caisseEp = computed(() => soldeEp(this.ep()!.caisse));
+  socialEp = computed(() => soldeEp(this.ep()!.fondsSocial));
+  valeurPartEp = computed(() => Math.round(valeurPartActuelle(this.ep()!)));
+  encoursEp = computed(() => pretsEnCoursEpargne(this.ep()!));
+  resteEp = computed(() => this.encoursEp().reduce((s, p) => s + p.reste, 0));
+  pretesEp = computed(() => this.ep()!.prets.reduce((s, p) => s + p.montant, 0));
+  interetsEp = computed(() => this.ep()!.prets.reduce((s, p) => s + p.du - p.montant, 0));
+  amendesEp = computed(() => this.ep()!.amendes.reduce((s, a) => s + a.montant, 0));
+  aidesEp = computed(() => this.ep()!.fondsSocial.filter((m) => m.montant < 0).length);
+  reunionsEp = computed(() => this.journal().filter((e) => e.type === 'reunion').length);
+  resteMembre = (id: string) => this.encoursEp().filter((p) => p.membreId === id).reduce((s, p) => s + p.reste, 0);
 
   // Tontine
   cal = computed(() => calendrier(this.t()));

@@ -14,6 +14,8 @@ import { Retards } from './pages/retards';
 import { Caisse } from './pages/caisse';
 import { Recu } from './pages/recu';
 import { Rapport } from './pages/rapport';
+import { Reunions } from './pages/reunions';
+import { EpJournal, EpMembres, EpPartage, EpPrets, EpReunion, EpSocial, EpTableau } from './pages/epargne/epargne';
 import { CoopBon, CoopCollecte, CoopJournal, CoopPrix, CoopProducteur, CoopProducteurs, CoopTableau } from './pages/coop/coop';
 import { ChangerPin } from './pages/changer-pin';
 import { adminGuard } from './services/admin.service';
@@ -50,6 +52,14 @@ export const routes: Routes = [
   { path: 'g/:gid/caisse', component: Caisse },
   { path: 'g/:gid/recu/:cid', component: Recu },
   { path: 'rapport/:gid', component: Rapport },
+  { path: 'reunions/:gid', component: Reunions },
+  { path: 'e/:gid', component: EpTableau },
+  { path: 'e/:gid/reunion', component: EpReunion },
+  { path: 'e/:gid/membres', component: EpMembres },
+  { path: 'e/:gid/prets', component: EpPrets },
+  { path: 'e/:gid/social', component: EpSocial },
+  { path: 'e/:gid/partage', component: EpPartage },
+  { path: 'e/:gid/journal', component: EpJournal },
   { path: 'c/:gid', component: CoopTableau },
   { path: 'c/:gid/collecte', component: CoopCollecte },
   { path: 'c/:gid/bon/:cid', component: CoopBon },

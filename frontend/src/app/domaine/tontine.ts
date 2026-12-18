@@ -33,6 +33,7 @@ interface Base { id: string; date: string }
 export type Evenement = Base & (
   | { type: 'groupe_cree'; nom: string; montant: number; frequence: Frequence; debut: string; genre?: 'tontine' }
   | { type: 'groupe_cree'; nom: string; genre: 'cooperative'; produits: string[]; montant?: undefined; frequence?: undefined; debut?: undefined }
+  | { type: 'groupe_cree'; nom: string; genre: 'epargne'; valeurPart: number; partsMax: number; fondsSocial: number; tauxPret: number; montant?: undefined; frequence?: undefined; debut?: undefined }
   | { type: 'membre_ajoute'; membreId: string; nom: string; tel: string; village?: string }
   | { type: 'ordre_modifie'; ordre: string[] }
   | { type: 'cotisation'; cotisationId: string; membreId: string; tour: number; montant: number; mode: Mode; ref: string }
@@ -50,6 +51,14 @@ export type Evenement = Base & (
   | { type: 'collecte'; collecteId: string; producteurId: string; produit: string; qualite: Qualite; poidsKg: number; prixKg: number }
   | { type: 'collecte_annulee'; collecteId: string; motif: string }
   | { type: 'paiement_producteur'; paiementId: string; producteurId: string; montant: number; mode: Mode; ref: string }
+  // Réunions (tous les groupes)
+  | { type: 'reunion'; reunionId: string; jour: string; presents: string[]; notes: string }
+  // Groupe d'épargne (AVEC)
+  | { type: 'achat_parts'; achatId: string; membreId: string; parts: number; reunionId?: string }
+  | { type: 'fonds_social'; versementId: string; membreId: string; montant: number; reunionId?: string }
+  | { type: 'aide_sociale'; aideId: string; membreId: string; montant: number; motif: string }
+  | { type: 'amende'; amendeId: string; membreId: string; montant: number; motif: string }
+  | { type: 'partage'; partageId: string; montants: Record<string, number>; total: number }
 );
 export type Qualite = 'A' | 'B' | 'C';
 
@@ -112,10 +121,11 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
   for (const ev of journal) {
     switch (ev.type) {
       case 'groupe_cree':
-        if (ev.genre === 'cooperative') break; // lu par etatCooperative
+        if (ev.genre === 'cooperative' || ev.genre === 'epargne') break; // lu par etatCooperative / etatEpargne
         etat.groupe = { nom: ev.nom, montant: ev.montant, frequence: ev.frequence, debut: ev.debut, creeLe: ev.date };
         break;
       case 'prix_fixe': case 'collecte': case 'collecte_annulee': case 'paiement_producteur':
+      case 'reunion': case 'achat_parts': case 'fonds_social': case 'aide_sociale': case 'amende': case 'partage':
         break;
       case 'membre_ajoute':
         etat.membres.push({ id: ev.membreId, nom: ev.nom, tel: ev.tel || '' });
@@ -311,7 +321,16 @@ export function verifierCotisation(etat: Etat, s: SaisieCotisation): string[] {
 /** Libellé lisible d'un événement, pour l'historique. */
 export function libelle(e: Evenement, nomMembre: (id: string) => string): string {
   switch (e.type) {
-    case 'groupe_cree': return e.genre === 'cooperative' ? `Coopérative créée : ${e.produits.join(', ')}` : `Tontine créée : ${fcfa(e.montant)}, ${FREQUENCES[e.frequence].label.toLowerCase()}`;
+    case 'groupe_cree':
+      if (e.genre === 'cooperative') return `Coopérative créée : ${e.produits.join(', ')}`;
+      if (e.genre === 'epargne') return `Groupe d'épargne créé : part à ${fcfa(e.valeurPart)}, ${e.partsMax} parts au plus par réunion, fonds social ${fcfa(e.fondsSocial)}`;
+      return `Tontine créée : ${fcfa(e.montant)}, ${FREQUENCES[e.frequence].label.toLowerCase()}`;
+    case 'reunion': return `Réunion du ${dateFr(e.jour)} : ${e.presents.length} présent(s)${e.notes ? ' · ' + e.notes : ''}`;
+    case 'achat_parts': return `${nomMembre(e.membreId)} achète ${e.parts} part(s)`;
+    case 'fonds_social': return `Fonds social : ${nomMembre(e.membreId)} verse ${fcfa(e.montant)}`;
+    case 'aide_sociale': return `Aide du fonds social à ${nomMembre(e.membreId)} : ${fcfa(e.montant)} (${e.motif})`;
+    case 'amende': return `Amende de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} (${e.motif})`;
+    case 'partage': return `Partage de fin de cycle : ${fcfa(e.total)} redistribués`;
     case 'membre_ajoute': return `Membre ajouté : ${e.nom}${e.village ? ' (' + e.village + ')' : ''}`;
     case 'ordre_modifie': return 'Ordre des tours modifié';
     case 'cotisation': return `Cotisation de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} pour le tour ${e.tour} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;

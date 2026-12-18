@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { FREQUENCES, fcfa } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
 import { etatCooperative } from '../domaine/cooperative';
+import { etatEpargne } from '../domaine/epargne';
 import { StockageService } from '../services/stockage.service';
 
 @Component({
@@ -11,14 +12,14 @@ import { StockageService } from '../services/stockage.service';
   template: `
     <h1>Mes groupes</h1>
     @for (g of groupes(); track g.id) {
-      <a class="carte lien-carte" [routerLink]="[g.coop ? '/c' : '/g', g.id]">
-        <div class="titre-carte">{{ g.coop ? '🌾' : '🤝' }} {{ g.nom }}</div>
+      <a class="carte lien-carte" [routerLink]="[g.lien, g.id]">
+        <div class="titre-carte">{{ g.icone }} {{ g.nom }}</div>
         <div class="discret">{{ g.detail }}</div>
       </a>
     } @empty {
       <p class="discret">Aucun groupe pour l'instant.</p>
     }
-    <a class="bouton" routerLink="/nouveau">➕ Nouvelle tontine ou coopérative</a>
+    <a class="bouton" routerLink="/nouveau">➕ Nouveau groupe</a>
 
     <h2>Compte trésorier</h2>
     @if (session(); as s) {
@@ -50,9 +51,11 @@ export class Accueil {
     return this.service.ids().map((id) => {
       const j = this.service.journal(id);
       const c = etatCooperative(j);
-      if (c) return { id, coop: true, nom: c.nom, detail: `Coopérative · ${c.producteurs.length} producteurs · ${c.produits.join(', ')}` };
+      if (c) return { id, lien: '/c', icone: '🌾', nom: c.nom, detail: `Coopérative · ${c.producteurs.length} producteurs · ${c.produits.join(', ')}` };
+      const ep = etatEpargne(j);
+      if (ep) return { id, lien: '/e', icone: '💰', nom: ep.config.nom, detail: `Groupe d'épargne · ${ep.membres.length} membres · cycle ${ep.cycle}` };
       const e = this.service.etat(id);
-      return { id, coop: false, nom: e.groupe?.nom ?? '?',
+      return { id, lien: '/g', icone: '🤝', nom: e.groupe?.nom ?? '?',
         detail: `${e.membres.length} membres · ${fcfa(e.groupe?.montant ?? 0)} ${e.groupe ? FREQUENCES[e.groupe.frequence].label.toLowerCase() : ''}` };
     });
   });

@@ -4,6 +4,8 @@ import { ApiService } from '../services/api.service';
 import { comptes, etatCooperative, resumeCoop } from '../domaine/cooperative';
 import { penalitesMembre, pretsEnCours, soldeCaisse } from '../domaine/regles';
 import { StockageService } from '../services/stockage.service';
+import { etatEpargne, pretsEnCoursEpargne, solde as soldeEp, valeurPartActuelle } from '../domaine/epargne';
+import { aujourdhui } from '../domaine/tontine';
 
 /** Page en lecture seule pour les membres, ouverte depuis le lien de consultation. */
 @Component({
@@ -30,6 +32,26 @@ import { StockageService } from '../services/stockage.service';
       <h2>Historique</h2>
       <div class="carte"><ul class="liste journal">
         @for (l of historiqueCoop(); track l.id) { <li><span class="discret">{{ dateFr(l.date) }}</span><span>{{ l.texte }}</span></li> }
+      </ul></div>
+    } @else if (ep(); as e) {
+      <h1>💰 {{ e.config.nom }}</h1>
+      <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
+      <div class="carte">
+        <div class="discret">Cycle n°{{ e.cycle }} · part de {{ fcfa(e.config.valeurPart) }}</div>
+        <div class="gros">{{ fcfa(caisseEp()) }}</div>
+        <div>en caisse · prêts à rembourser {{ fcfa(encoursEp()) }} · fonds social {{ fcfa(socialEp()) }}</div>
+        <div class="discret">Une part vaut aujourd'hui {{ fcfa(valeurPart()) }}</div>
+      </div>
+      <h2>Membres</h2>
+      <div class="carte"><ul class="liste">
+        @for (m of membresEp(); track m.id) {
+          <li><span><strong>{{ m.nom }}</strong><br><span class="discret">{{ m.parts }} part(s) · épargne {{ fcfa(m.epargne) }}{{ m.pret ? ' · prêt : reste ' + fcfa(m.pret) : '' }}</span></span>
+            @if (m.retard) { <span class="badge ko">Prêt en retard</span> } @else { <span class="badge ok">À jour</span> }</li>
+        }
+      </ul></div>
+      <h2>Historique</h2>
+      <div class="carte"><ul class="liste journal">
+        @for (l of historiqueEp(); track l.id) { <li><span class="discret">{{ dateFr(l.date) }}</span><span>{{ l.texte }}</span></li> }
       </ul></div>
     } @else if (!etat().groupe) {
       <h1>Lien invalide</h1><p>Demandez un nouveau lien au trésorier.</p>
@@ -110,6 +132,17 @@ export class Vue {
   rc = computed(() => resumeCoop(this.coop()!));
   comptesCoop = computed(() => comptes(this.coop()!));
   historiqueCoop = computed(() => { const c = this.coop()!; const nom = (id: string) => c.producteurs.find((p) => p.id === id)?.nom ?? '?';
+    return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({ id: ev.id, date: ev.date, texte: libelle(ev, nom) })); });
+  ep = computed(() => etatEpargne(this.vue()?.journal ?? []));
+  caisseEp = computed(() => soldeEp(this.ep()!.caisse));
+  socialEp = computed(() => soldeEp(this.ep()!.fondsSocial));
+  encoursEp = computed(() => pretsEnCoursEpargne(this.ep()!).reduce((s, p) => s + p.reste, 0));
+  valeurPart = computed(() => Math.round(valeurPartActuelle(this.ep()!)));
+  membresEp = computed(() => { const e = this.ep()!; const j = aujourdhui();
+    return e.membres.map((m) => { const prets = pretsEnCoursEpargne(e).filter((p) => p.membreId === m.id);
+      return { id: m.id, nom: m.nom, parts: e.parts[m.id] ?? 0, epargne: (e.parts[m.id] ?? 0) * e.config.valeurPart,
+        pret: prets.reduce((s, p) => s + p.reste, 0), retard: prets.some((p) => p.echeance < j) }; }); });
+  historiqueEp = computed(() => { const e = this.ep()!; const nom = (id: string) => e.membres.find((m) => m.id === id)?.nom ?? '?';
     return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({ id: ev.id, date: ev.date, texte: libelle(ev, nom) })); });
   kg = kg;
   noms = (l: { nom: string }[]) => l.map((m) => m.nom).join(', ');

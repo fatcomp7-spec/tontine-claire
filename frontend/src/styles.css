@@ -81,3 +81,7 @@ textarea { width: 100%; padding: 10px 12px; font-size: 18px; border: 2px solid #
   .rapport table { font-size: 11px; page-break-inside: auto; }
   .rapport tr { page-break-inside: avoid; }
 }
+.ligne-reunion.absent { opacity: .55; }
+.compteur { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; text-align: center; gap: 8px; }
+.compteur button { margin: 0; font-size: 28px; }
+a.badge { text-decoration: none; }
