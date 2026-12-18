@@ -53,6 +53,7 @@ export const routes: Routes = [
   { path: 'voir/:gid/:jeton', loadComponent: () => import('./pages/vue').then((m) => m.Vue) },
   { path: 'rapport/:gid', loadComponent: () => import('./pages/rapport').then((m) => m.Rapport) },
   { path: 'reunions/:gid', loadComponent: () => import('./pages/reunions').then((m) => m.Reunions) },
+  { path: 'controle/:gid', loadComponent: () => import('./pages/controle').then((m) => m.Controle) },
   // Groupe d'épargne (AVEC) : chargé seulement quand on ouvre un groupe d'épargne.
   { path: 'e/:gid', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpTableau) },
   { path: 'e/:gid/reunion', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpReunion) },

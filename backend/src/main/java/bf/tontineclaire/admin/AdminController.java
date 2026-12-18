@@ -399,7 +399,14 @@ public class AdminController {
                 order by derniere_activite nulls first limit 100"""),
             "tresoriersSuspendus", liste("""
                 select t.id, t.nom, t.tresorier_nom from tontines_vue t join utilisateurs u on u.id = t.tresorier_id
-                where u.statut = 'suspendu' and t.statut = 'actif'"""));
+                where u.statut = 'suspendu' and t.statut = 'actif'"""),
+            "manquesCaisse", liste("""
+                select distinct on (e.groupe_id) t.id, t.nom, t.tresorier_nom, e.recu_le as quand,
+                       (e.donnees->>'compte')::numeric as compte, (e.donnees->>'attendu')::numeric as attendu
+                from evenements e join tontines_vue t on t.id = e.groupe_id
+                where e.type = 'controle_caisse'
+                order by e.groupe_id, e.seq desc""").stream()
+                .filter(r -> ((Number) r.get("compte")).doubleValue() < ((Number) r.get("attendu")).doubleValue()).toList());
     }
 
     /** F32-F33 : paramètres (annonce affichée aux utilisateurs, mode maintenance). */

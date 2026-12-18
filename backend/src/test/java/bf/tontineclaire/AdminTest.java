@@ -208,4 +208,19 @@ class AdminTest {
             "[{\"id\":\"" + id("ev") + "\",\"type\":\"groupe_cree\",\"date\":\"2026-12-01T08:00:00Z\",\"donnees\":{\"nom\":\"X\"}}]", 503);
         appel(put("/api/admin/parametres"), sa, "{\"annonce\":\"\",\"maintenance\":false}", 200);
     }
+
+    @Test
+    void manqueAuControleDeCaisseSignale() throws Exception {
+        String sa = bearer(compte("70000001"));
+        String t = bearer(compte(tel()));
+        String juste = tontine(t, id("g")), manque = tontine(t, id("g"));
+        String k = "{\"id\":\"%s\",\"type\":\"controle_caisse\",\"date\":\"2026-12-04T08:00:00Z\",\"donnees\":{\"controleId\":\"k\",\"compte\":%d,\"attendu\":5000,\"notes\":\"devant Awa\"}}";
+        appel(post("/api/groupes/" + juste + "/evenements"), t, "[" + k.formatted(id("ev"), 5000) + "]", 200);
+        appel(post("/api/groupes/" + manque + "/evenements"), t, "[" + k.formatted(id("ev"), 3000) + "]", 200);
+        var a = appel(get("/api/admin/anomalies"), sa, null, 200).get("manquesCaisse").toString();
+        assertThat(a).contains(manque).doesNotContain(juste);
+        // Un contrôle juste plus récent efface l'alerte (seul le dernier compte).
+        appel(post("/api/groupes/" + manque + "/evenements"), t, "[" + k.formatted(id("ev"), 5000) + "]", 200);
+        assertThat(appel(get("/api/admin/anomalies"), sa, null, 200).get("manquesCaisse").toString()).doesNotContain(manque);
+    }
 }

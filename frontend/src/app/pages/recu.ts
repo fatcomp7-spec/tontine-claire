@@ -18,6 +18,7 @@ import { PreferencesService, montantParle } from '../services/preferences.servic
         <div class="gros">{{ fcfa(total()) }}</div>
         <div>{{ lot().length > 1 ? 'Tours ' + tours() : 'Tour ' + c.tour }} · {{ dateFr(c.date) }} · {{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}</div>
         @if (c.note) { <div class="discret">« {{ c.note }} »</div> }
+        <div class="discret">Le membre peut vérifier ce numéro avec le lien du groupe.</div>
       </div>
       @if (prefs.voix() && prefs.peutParler()) { <button class="secondaire" (click)="ecouter()">🔊 Écouter le reçu</button> }
       @if (tel()) {

@@ -1,5 +1,8 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Evenement, kg, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours, nomMembre } from '../domaine/tontine';
+import { FormsModule } from '@angular/forms';
+import { dernierControle, verifierRecu } from '../domaine/confiance';
+import { PreferencesService } from '../services/preferences.service';
 import { ApiService } from '../services/api.service';
 import { comptes, etatCooperative, resumeCoop } from '../domaine/cooperative';
 import { penalitesMembre, pretsEnCours, soldeCaisse } from '../domaine/regles';
@@ -10,6 +13,7 @@ import { aujourdhui } from '../domaine/tontine';
 /** Page en lecture seule pour les membres, ouverte depuis le lien de consultation. */
 @Component({
   selector: 'app-vue',
+  imports: [FormsModule],
   template: `
     @if (chargement() && !vue()) {
       <p>Chargement…</p>
@@ -18,6 +22,7 @@ import { aujourdhui } from '../domaine/tontine';
     } @else if (coop(); as c) {
       <h1><span aria-hidden="true">🌾</span> {{ c.nom }}</h1>
       <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
+      @if (voix) { <button class="secondaire" (click)="ecouter()">🔊 Écouter</button> }
       <div class="carte vedette">
         <div class="discret">Collecté depuis le début</div>
         <div class="gros">{{ kg(rc().kg) }}</div>
@@ -37,12 +42,18 @@ import { aujourdhui } from '../domaine/tontine';
     } @else if (ep(); as e) {
       <h1>💰 {{ e.config.nom }}</h1>
       <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
+      @if (voix) { <button class="secondaire" (click)="ecouter()">🔊 Écouter</button> }
       <div class="carte">
         <div class="discret">Cycle n°{{ e.cycle }} · part de {{ fcfa(e.config.valeurPart) }}</div>
         <div class="gros">{{ fcfa(caisseEp()) }}</div>
         <div>en caisse · prêts à rembourser {{ fcfa(encoursEp()) }} · fonds social {{ fcfa(socialEp()) }}</div>
         <div class="discret">Une part vaut aujourd'hui {{ fcfa(valeurPart()) }}</div>
       </div>
+      @if (controle(); as k) {
+        <div class="carte"><div class="discret">Dernier contrôle de caisse · {{ dateFr(k.date) }}</div>
+          <div [class]="k.ecart === 0 ? 'ok' : 'ko'">{{ k.ecart === 0 ? '✅ Caisse juste : ' + fcfa(k.compte) : (k.ecart > 0 ? 'Surplus de ' : '⚠️ Manque de ') + fcfa(abs(k.ecart)) + ' (' + fcfa(k.compte) + ' comptés pour ' + fcfa(k.attendu) + ')' }}</div>
+          @if (k.notes) { <div class="discret">{{ k.notes }}</div> }</div>
+      }
       <h2>Membres</h2>
       <div class="carte"><ul class="liste">
         @for (m of membresEp(); track m.id) {
@@ -59,6 +70,7 @@ import { aujourdhui } from '../domaine/tontine';
     } @else {
       <h1>{{ etat().groupe!.nom }}</h1>
       <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
+      @if (voix) { <button class="secondaire" (click)="ecouter()">🔊 Écouter</button> }
       @if (tour(); as t) {
         <div class="carte vedette">
           <div class="discret">Tour n°{{ t.numero }} · {{ dateFr(t.date) }} · pour <strong>{{ t.beneficiaire.nom }}</strong></div>
@@ -69,6 +81,21 @@ import { aujourdhui } from '../domaine/tontine';
         </div>
       }
       <p class="discret">Commission de la plateforme : {{ commission() }}</p>
+      @if (controle(); as k) {
+        <div class="carte"><div class="discret">Dernier contrôle de caisse · {{ dateFr(k.date) }}</div>
+          <div [class]="k.ecart === 0 ? 'ok' : 'ko'">{{ k.ecart === 0 ? '✅ Caisse juste : ' + fcfa(k.compte) : (k.ecart > 0 ? 'Surplus de ' : '⚠️ Manque de ') + fcfa(abs(k.ecart)) + ' (' + fcfa(k.compte) + ' comptés pour ' + fcfa(k.attendu) + ')' }}</div>
+          @if (k.notes) { <div class="discret">{{ k.notes }}</div> }</div>
+      }
+      <details class="carte">
+        <summary>🧾 Vérifier un reçu</summary>
+        <label for="nrecu">Numéro écrit sur le reçu (N° …)</label>
+        <input id="nrecu" name="nrecu" [(ngModel)]="numero" autocomplete="off" placeholder="Ex. : 7K2M9QXA">
+        @if (numero.trim().length >= 4) {
+          @if (recu(); as r) {
+            <div [class]="r.annulee ? 'ko' : 'ok'">{{ r.annulee ? '⚠️ Reçu annulé : ' + r.annulee : '✅ Reçu valable' }} · {{ nomDe(r.membreId) }} · {{ fcfa(r.montant) }} · tour {{ r.tour }} · {{ dateFr(r.date) }}</div>
+          } @else { <div class="ko">❌ Aucun reçu avec ce numéro dans ce groupe.</div> }
+        }
+      </details>
       @if (etat().reglement.penalite || etat().reglement.texte) {
         <h2>Règlement</h2>
         <div class="carte">
@@ -145,6 +172,27 @@ export class Vue {
         pret: prets.reduce((s, p) => s + p.reste, 0), retard: prets.some((p) => p.echeance < j) }; }); });
   historiqueEp = computed(() => { const e = this.ep()!; const nom = (id: string) => e.membres.find((m) => m.id === id)?.nom ?? '?';
     return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({ id: ev.id, date: ev.date, texte: libelle(ev, nom) })); });
+  private prefs = inject(PreferencesService); voix = this.prefs.voix() && this.prefs.peutParler(); abs = Math.abs; numero = '';
+  controle = computed(() => dernierControle(this.vue()?.journal ?? []));
+  recu = () => { const c = verifierRecu(this.etat(), this.numero); return c && { ...c, annulee: c.annulee?.motif ?? '' }; };
+  ecouter() {
+    const l: string[] = [];
+    const k = this.controle();
+    if (this.coop()) {
+      l.push(this.coop()!.nom + '.', `Collecté : ${kg(this.rc().kg)}. Reste à payer aux producteurs : ${fcfa(this.rc().reste)}.`);
+      for (const x of this.comptesCoop()) l.push(`${x.producteur.nom} : ${x.reste > 0 ? 'reste ' + fcfa(x.reste) : 'payé'}.`);
+    } else if (this.ep()) {
+      l.push(this.ep()!.config.nom + '.', `En caisse : ${fcfa(this.caisseEp())}. Fonds social : ${fcfa(this.socialEp())}. Une part vaut ${fcfa(this.valeurPart())}.`);
+      for (const m of this.membresEp()) l.push(`${m.nom} : ${m.parts} parts${m.pret ? ', prêt, reste ' + fcfa(m.pret) : ''}${m.retard ? ', en retard' : ''}.`);
+    } else {
+      l.push(this.etat().groupe!.nom + '.');
+      const t = this.tour();
+      if (t) l.push(`Tour numéro ${t.numero}, pour ${t.beneficiaire.nom}. Collecté : ${fcfa(t.collecte)} sur ${fcfa(t.pot)}.` + (t.manquants.length ? ` Il manque : ${this.noms(t.manquants)}.` : ' Tout le monde a cotisé.'));
+      for (const m of this.membres()) l.push(`${m.nom} : ${m.retard ? 'en retard' : 'à jour'}, son tour le ${dateFr(m.date)}.`);
+    }
+    if (k) l.push(k.ecart === 0 ? 'Dernier contrôle de caisse : la caisse est juste.' : `Dernier contrôle de caisse : ${k.ecart > 0 ? 'surplus' : 'manque'} de ${fcfa(Math.abs(k.ecart))}.`);
+    this.prefs.parler(l.join(' ').replace(/(\d)\s?F\b/g, '$1 francs').replace(/n°/gi, 'numéro '));
+  }
   kg = kg;
   noms = (l: { nom: string }[]) => l.map((m) => m.nom).join(', ');
 
