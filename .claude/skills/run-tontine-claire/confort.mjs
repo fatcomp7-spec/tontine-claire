@@ -6,7 +6,8 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { connecter, creerCompte } from './compte.mjs';
 
-const base = process.argv[2] ?? 'http://localhost:4200';
+// Trailing slashes removed: « …:8080/ » would give « //#/… » URLs, which Spring rejects with a 400.
+const base = (process.argv[2] ?? 'http://localhost:4200').replace(/\/+$/, '');
 const out = resolve(process.argv[3] ?? 'shots');
 mkdirSync(out, { recursive: true });
 const tel = '5' + String(Date.now()).slice(-7);
@@ -94,7 +95,9 @@ try {
   await page.waitForLoadState('networkidle'); // all pages preloaded before going offline
   await contexte.setOffline(true);
   await page.getByRole('group', { name: 'Montants rapides' }).getByRole('button', { name: '10 000 F' }).click();
-  verifier(await page.inputValue('#montant') === '10000', 'quick amount should fill the field');
+  // ngModel writes the field asynchronously after the click: wait for it instead of reading at once.
+  const rempli = await page.waitForFunction(() => document.querySelector('#montant')?.value === '10000', null, { timeout: 5000 }).then(() => true, () => false);
+  verifier(rempli, 'quick amount should fill the field');
   await shot('r05-montants-rapides');
   await page.getByRole('button', { name: /Enregistrer/ }).click();
   await page.getByRole('heading', { name: /Cotisation enregistrée/ }).waitFor();

@@ -6,7 +6,8 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { creerCompte } from './compte.mjs';
 
-const base = process.argv[2] ?? 'http://localhost:4200';
+// Trailing slashes removed: « …:8080/ » would give « //#/… » URLs, which Spring rejects with a 400.
+const base = (process.argv[2] ?? 'http://localhost:4200').replace(/\/+$/, '');
 const out = resolve(process.argv[3] ?? 'shots');
 mkdirSync(out, { recursive: true });
 const tel = '5' + String(Date.now()).slice(-7);
