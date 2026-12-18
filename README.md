@@ -23,6 +23,11 @@ Pensé pour le Burkina Faso : petits écrans, réseau faible, utilisateurs parfo
 15. **Rapport pour les partenaires** (ONG, bailleurs, assemblée générale), imprimable ou en PDF, pour les tontines, les coopératives et les groupes d'épargne.
 16. **Groupe d'épargne et de crédit (AVEC / VSLA)** : parts achetées à chaque réunion (valeur et nombre maximum fixés à la création), fonds social séparé pour les aides (naissance, décès, maladie), prêts sur l'épargne du groupe (jusqu'à 3 fois l'épargne du membre), amendes, valeur actuelle de la part, partage de fin de cycle au prorata des parts, puis nouveau cycle.
 17. **Réunions et présence** pour tous les groupes : date, présents et absents, décisions visibles des membres, taux de présence par membre.
+18. **Lecture du SMS Mobile Money** : le trésorier colle le SMS de confirmation (Orange Money, Moov Money) ; montant, référence, opérateur et membre (par son numéro) sont remplis automatiquement, à vérifier avant d'enregistrer.
+19. **Référence Mobile Money déjà utilisée** : refusée, pour qu'une même transaction ne compte jamais deux fois.
+20. **Vérification d'un reçu** : chaque membre peut taper le numéro de son reçu dans le lien du groupe et voir s'il est valable, annulé ou inconnu.
+21. **Contrôle de caisse** : le trésorier compte espèces + solde Mobile Money devant un témoin ; l'écart avec l'attendu est inscrit pour toujours, visible des membres, et un manque remonte au super admin.
+22. **Bouton « Écouter »** sur le lien des membres : la situation du groupe est lue à voix haute par le téléphone, pour ceux qui lisent peu.
 8. **Espace d'administration** (34 fonctionnalités) et **commissions par tontine** : voir [docs/ADMIN.md](docs/ADMIN.md).
 7. **Lien de consultation** partagé sur WhatsApp : chaque membre voit les comptes et l'historique, sans compte et sans rien pouvoir modifier. Le lien peut être remplacé s'il a trop circulé.
 

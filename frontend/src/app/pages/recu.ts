@@ -16,6 +16,7 @@ import { GroupesService } from '../services/groupes.service';
         <div class="titre-carte">{{ membre()?.nom }}</div>
         <div class="gros">{{ fcfa(c.montant) }}</div>
         <div>Tour {{ c.tour }} · {{ dateFr(c.date) }} · {{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}</div>
+        <div class="discret">Le membre peut vérifier ce numéro avec le lien du groupe.</div>
       </div>
       @if (tel()) {
         <a class="bouton" [href]="'sms:' + tel() + '?body=' + texte()">✉️ Envoyer le reçu par SMS</a>

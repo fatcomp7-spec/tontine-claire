@@ -78,7 +78,7 @@ export function texteRecu(etat: Etat, cotisationId: string): string {
     `${etat.groupe!.nom} - RECU`,
     `${m.nom} a verse ${fcfa(c.montant)} pour le tour ${c.tour}`,
     `le ${dateFr(c.date)} (${modes[c.mode]}${c.ref ? ' ' + c.ref : ''})`,
-    `N° ${c.id.slice(-8).toUpperCase()}`,
+    `N° ${c.id.slice(-8).toUpperCase()} (verifiable avec le lien du groupe)`,
   ].join('\n');
 }
 

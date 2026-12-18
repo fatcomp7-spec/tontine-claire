@@ -42,6 +42,7 @@ abstract class PageEpargne {
     </div>
     <a class="bouton secondaire" [routerLink]="['/e', gid(), 'partage']">🎉 Partage de fin de cycle</a>
     <a class="bouton secondaire" [routerLink]="['/reunions', gid()]">📋 Réunions et présence</a>
+    <a class="bouton secondaire" [routerLink]="['/controle', gid()]">🧮 Contrôle de caisse</a>
     <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
     @if (connecte()) {
       <p [class]="attente() ? 'discret ko' : 'discret ok'">{{ attente() ? '⏳ ' + attente() + " action(s) en attente d'envoi" : '☁️ Tout est sauvegardé en ligne' }}</p>

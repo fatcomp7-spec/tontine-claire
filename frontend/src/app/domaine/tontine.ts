@@ -58,6 +58,8 @@ export type Evenement = Base & (
   | { type: 'fonds_social'; versementId: string; membreId: string; montant: number; reunionId?: string }
   | { type: 'aide_sociale'; aideId: string; membreId: string; montant: number; motif: string }
   | { type: 'amende'; amendeId: string; membreId: string; montant: number; motif: string }
+  // Contrôle de caisse : argent compté devant témoins comparé à ce que dit l'application
+  | { type: 'controle_caisse'; controleId: string; compte: number; attendu: number; notes: string }
   | { type: 'partage'; partageId: string; montants: Record<string, number>; total: number }
 );
 export type Qualite = 'A' | 'B' | 'C';
@@ -126,6 +128,7 @@ export function etatGroupe(journal: readonly Evenement[]): Etat {
         break;
       case 'prix_fixe': case 'collecte': case 'collecte_annulee': case 'paiement_producteur':
       case 'reunion': case 'achat_parts': case 'fonds_social': case 'aide_sociale': case 'amende': case 'partage':
+      case 'controle_caisse':
         break;
       case 'membre_ajoute':
         etat.membres.push({ id: ev.membreId, nom: ev.nom, tel: ev.tel || '' });
@@ -331,6 +334,8 @@ export function libelle(e: Evenement, nomMembre: (id: string) => string): string
     case 'aide_sociale': return `Aide du fonds social à ${nomMembre(e.membreId)} : ${fcfa(e.montant)} (${e.motif})`;
     case 'amende': return `Amende de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} (${e.motif})`;
     case 'partage': return `Partage de fin de cycle : ${fcfa(e.total)} redistribués`;
+    case 'controle_caisse': { const d = e.compte - e.attendu;
+      return `Contrôle de caisse : ${fcfa(e.compte)} comptés pour ${fcfa(e.attendu)} attendus · ${d === 0 ? 'juste ✅' : (d > 0 ? 'surplus de ' : 'manque de ') + fcfa(Math.abs(d))}${e.notes ? ' · ' + e.notes : ''}`; }
     case 'membre_ajoute': return `Membre ajouté : ${e.nom}${e.village ? ' (' + e.village + ')' : ''}`;
     case 'ordre_modifie': return 'Ordre des tours modifié';
     case 'cotisation': return `Cotisation de ${nomMembre(e.membreId)} : ${fcfa(e.montant)} pour le tour ${e.tour} (${MODES[e.mode]}${e.ref ? ' · ' + e.ref : ''})`;

@@ -40,6 +40,7 @@ import { GroupesService } from '../services/groupes.service';
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
       <a class="bouton secondaire" [routerLink]="['/reunions', gid()]">📋 Réunions et présence</a>
+      <a class="bouton secondaire" [routerLink]="['/controle', gid()]">🧮 Contrôle de caisse</a>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
       <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }} · commission : {{ commission() }}</p>
 

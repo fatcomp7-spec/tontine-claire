@@ -104,6 +104,12 @@ export class AdminCommissions {
         @for (t of a.inactives60j; track t.id) { <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><span class="discret">{{ t.tresorierNom }} · {{ D(t.derniereActivite) }}</span></li> }
         @empty { <li class="discret">Rien à signaler.</li> }
       </ul></div>
+      <h2>Manque d'argent au dernier contrôle de caisse ({{ a.manquesCaisse.length }})</h2>
+      <p class="discret">Le trésorier a compté moins que ce que disent les enregistrements.</p>
+      <div class="carte"><ul class="liste">
+        @for (t of a.manquesCaisse; track t.id) { <li><span><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><br><span class="discret">{{ t.tresorierNom }} · {{ D(t.quand) }}</span></span><span class="badge ko">− {{ t.attendu - t.compte }} F</span></li> }
+        @empty { <li class="discret">Rien à signaler.</li> }
+      </ul></div>
       <h2>Tontines actives dont le trésorier est suspendu ({{ a.tresoriersSuspendus.length }})</h2>
       <div class="carte"><ul class="liste">
         @for (t of a.tresoriersSuspendus; track t.id) { <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><span>{{ t.tresorierNom }}</span></li> }
