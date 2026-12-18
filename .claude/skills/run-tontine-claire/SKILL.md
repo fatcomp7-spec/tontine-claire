@@ -71,7 +71,7 @@ account (random phone `7xxxxxxx`, PIN `2468`, SMS code read from the API log), c
 adds 2 members, opens the group page, checks via `GET /api/groupes/{id}/evenements` that the 3 events
 reached the server, then records a cash cotisation and visits every treasurer page. Prints `OK` / exit 0, or `FAIL <reason>` / exit 1 plus `zz-echec.png`.
 
-Screenshots (390×844, phone-sized), one per page: `01-accueil` … `12-accueil-avec-tontine` (cotisation, reçu, tours, historique, retards, caisse, règlement, relevé) in `.claude/skills/run-tontine-claire/shots/` (2nd arg overrides; 1st arg = base URL). **Look at them.**
+Screenshots (390×844, phone-sized), one per page: `01-accueil` … `12-accueil-avec-tontine` (cotisation, reçu, tours, historique, retards, caisse, règlement, relevé) in `.claude/skills/run-tontine-claire/shots/` (2nd arg overrides; 1st arg = base URL, a trailing « / » is ignored). **Look at them.**
 Cooperative module (routes `/#/c/<id>/...` and `/#/rapport/<id>`), same servers:
 
 ```bash
