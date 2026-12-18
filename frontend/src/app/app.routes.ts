@@ -52,6 +52,15 @@ export const routes: Routes = [
   { path: 'g/:gid/recu/:cid', loadComponent: () => import('./pages/recu').then((m) => m.Recu) },
   { path: 'voir/:gid/:jeton', loadComponent: () => import('./pages/vue').then((m) => m.Vue) },
   { path: 'rapport/:gid', loadComponent: () => import('./pages/rapport').then((m) => m.Rapport) },
+  { path: 'reunions/:gid', loadComponent: () => import('./pages/reunions').then((m) => m.Reunions) },
+  // Groupe d'épargne (AVEC) : chargé seulement quand on ouvre un groupe d'épargne.
+  { path: 'e/:gid', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpTableau) },
+  { path: 'e/:gid/reunion', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpReunion) },
+  { path: 'e/:gid/membres', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpMembres) },
+  { path: 'e/:gid/prets', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpPrets) },
+  { path: 'e/:gid/social', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpSocial) },
+  { path: 'e/:gid/partage', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpPartage) },
+  { path: 'e/:gid/journal', loadComponent: () => import('./pages/epargne/epargne').then((m) => m.EpJournal) },
   // Coopérative agricole : chargée seulement quand on ouvre une coopérative.
   { path: 'c/:gid', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopTableau) },
   { path: 'c/:gid/collecte', loadComponent: () => import('./pages/coop/coop').then((m) => m.CoopCollecte) },

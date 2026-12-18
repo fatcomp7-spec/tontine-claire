@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { estCooperative } from '../domaine/cooperative';
+import { genre } from '../domaine/cooperative';
 import { FREQUENCES, dateFr, fcfa, texteCommission, tourEnCours } from '../domaine/tontine';
 import { messageErreur } from '../services/api.service';
 import { membresEnRetard } from '../domaine/regles';
@@ -45,6 +45,7 @@ import { PreferencesService, montantParle } from '../services/preferences.servic
         <a class="bouton c-bilan" [routerLink]="['/g', gid(), 'bilan']"><span aria-hidden="true">🧾</span>Bilan du cycle</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
+      <a class="bouton secondaire" [routerLink]="['/reunions', gid()]">📋 Réunions et présence</a>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
       <p class="discret">{{ fcfa(g.montant) }} par personne · {{ frequence() }} · commission : {{ commission() }}</p>
 
@@ -82,7 +83,8 @@ export class GroupePage {
 
   private router = inject(Router);
   ngOnInit() {
-    if (estCooperative(this.service.journal(this.gid()))) { void this.router.navigate(['/c', this.gid()], { replaceUrl: true }); return; }
+    const g = genre(this.service.journal(this.gid()));
+    if (g !== 'tontine') { void this.router.navigate([g === 'cooperative' ? '/c' : '/e', this.gid()], { replaceUrl: true }); return; }
     void this.service.synchroniser(this.gid());
   }
 

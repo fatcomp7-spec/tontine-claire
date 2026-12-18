@@ -23,7 +23,7 @@ import { AdminNav, C, D, DH, F, N, T } from './outils';
     <p class="discret">{{ N(lignes().length, 'groupe') }}</p>
     <div class="carte"><ul class="liste">
       @for (t of lignes(); track t.id) {
-        <li><a [routerLink]="['/admin/tontines', t.id]"><strong>{{ t.genre === 'cooperative' ? '🌾' : '🤝' }} {{ t.nom }}</strong>{{ t.genre === 'cooperative' ? ' · ' + K(t.kgCollectes) + ' collectés' : '' }}<br>
+        <li><a [routerLink]="['/admin/tontines', t.id]"><strong>{{ t.genre === 'cooperative' ? '🌾' : t.genre === 'epargne' ? '💰' : '🤝' }} {{ t.nom }}</strong>{{ t.genre === 'cooperative' ? ' · ' + K(t.kgCollectes) + ' collectés' : '' }}<br>
           <span class="discret">{{ t.tresorierNom }} ({{ T(t.tresorierTelephone) }}) · {{ t.genre === 'cooperative' ? N(t.nbMembres, 'producteur') : N(t.nbMembres, 'membre') + ' · ' + F(t.totalCotise) + ' cotisés' }} · {{ C(t.commission) }} · activité {{ D(t.derniereActivite) }}</span></a>
           @if (t.statut === 'suspendu') { <span class="badge ko">Suspendue</span> } @else { <span class="badge ok">Active</span> }</li>
       } @empty { <li class="discret">Aucune tontine.</li> }

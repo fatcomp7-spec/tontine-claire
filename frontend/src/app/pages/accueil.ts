@@ -4,6 +4,7 @@ import { FREQUENCES, fcfa, telAffiche, tourEnCours } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
 import { etatCooperative } from '../domaine/cooperative';
 import { resumeGroupes } from '../domaine/stats';
+import { etatEpargne } from '../domaine/epargne';
 import { StockageService } from '../services/stockage.service';
 import { AvisService } from '../services/avis.service';
 import { RappelsService } from '../services/rappels.service';
@@ -32,8 +33,8 @@ import { RappelsService } from '../services/rappels.service';
       </section>
     }
     @for (g of groupes(); track g.id) {
-      <a class="carte lien-carte" [routerLink]="[g.coop ? '/c' : '/g', g.id]">
-        <div class="titre-carte">{{ g.coop ? '🌾' : '🤝' }} {{ g.nom }}</div>
+      <a class="carte lien-carte" [routerLink]="[g.lien, g.id]">
+        <div class="titre-carte">{{ g.icone }} {{ g.nom }}</div>
         <div class="discret">{{ g.detail }}</div>
         @if (g.tour; as t) {
           <div class="ligne-tour">Tour {{ t.numero }} · {{ t.beneficiaire.nom }} : <strong>{{ fcfa(t.collecte) }}</strong> / {{ fcfa(t.pot) }}</div>
@@ -45,7 +46,7 @@ import { RappelsService } from '../services/rappels.service';
         <p class="discret">Créez le premier : une tontine (montant, date du premier tour) ou une coopérative (produits collectés). Les membres viennent ensuite.</p>
         <a routerLink="/aide">❓ Premiers pas : l'aide pas à pas</a></div>
     }
-    <a class="bouton" routerLink="/nouveau">➕ Nouvelle tontine ou coopérative</a>
+    <a class="bouton" routerLink="/nouveau">➕ Nouvelle tontine, coopérative ou épargne</a>
     @if (!session()) { <p class="discret">Un compte trésorier (numéro vérifié par SMS) est nécessaire pour créer un groupe.</p> }
 
     <h2>Compte trésorier</h2>
@@ -102,9 +103,11 @@ export class Accueil {
     return this.service.ids().map((id) => {
       const j = this.service.journal(id);
       const c = etatCooperative(j);
-      if (c) return { id, coop: true, tour: null, nom: c.nom, detail: `Coopérative · ${c.producteurs.length} producteurs · ${c.produits.join(', ')}` };
+      if (c) return { id, lien: '/c', icone: '🌾', tour: null, nom: c.nom, detail: `Coopérative · ${c.producteurs.length} producteurs · ${c.produits.join(', ')}` };
+      const ep = etatEpargne(j);
+      if (ep) return { id, lien: '/e', icone: '💰', tour: null, nom: ep.config.nom, detail: `Groupe d'épargne · ${ep.membres.length} ${ep.membres.length > 1 ? 'membres' : 'membre'} · cycle ${ep.cycle}` };
       const e = this.service.etat(id);
-      return { id, coop: false, tour: tourEnCours(e), nom: e.groupe?.nom ?? '?',
+      return { id, lien: '/g', icone: '🤝', tour: tourEnCours(e), nom: e.groupe?.nom ?? '?',
         detail: `${e.membres.length} ${e.membres.length > 1 ? 'membres' : 'membre'} · ${fcfa(e.groupe?.montant ?? 0)} ${e.groupe ? FREQUENCES[e.groupe.frequence].label.toLowerCase() : ''}` };
     });
   });

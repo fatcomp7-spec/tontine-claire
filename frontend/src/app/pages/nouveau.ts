@@ -15,8 +15,18 @@ import { GroupesService } from '../services/groupes.service';
     <div class="choix">
       <label><input type="radio" name="genre" value="tontine" [(ngModel)]="genre"> <span aria-hidden="true">🤝</span> Tontine</label>
       <label><input type="radio" name="genre" value="cooperative" [(ngModel)]="genre"> <span aria-hidden="true">🌾</span> Coopérative agricole</label>
+      <label><input type="radio" name="genre" value="epargne" [(ngModel)]="genre"> <span aria-hidden="true">💰</span> Groupe d'épargne (AVEC)</label>
     </div></fieldset>
-    @if (genre === 'cooperative') {
+    @if (genre === 'epargne') {
+      <form class="carte" (ngSubmit)="creerEpargne()">
+        <label for="enom">Nom du groupe</label><input id="enom" name="enom" [(ngModel)]="nom" required placeholder="Ex. : AVEC Wend Panga de Pissy">
+        <label for="vp">Valeur d'une part (F CFA)</label><input id="vp" name="vp" type="number" inputmode="numeric" [(ngModel)]="valeurPart">
+        <label for="pm">Parts au plus par réunion</label><input id="pm" name="pm" type="number" inputmode="numeric" min="1" max="10" [(ngModel)]="partsMax">
+        <label for="fs">Fonds social par réunion (F CFA, 0 = aucun)</label><input id="fs" name="fs" type="number" inputmode="numeric" [(ngModel)]="fondsSocial">
+        <label for="tp">Intérêt des prêts (% pour la durée du prêt)</label><input id="tp" name="tp" type="number" inputmode="decimal" [(ngModel)]="tauxPret">
+        <button type="submit" [disabled]="!nom.trim() || !(valeurPart > 0) || !(partsMax >= 1)">Créer le groupe d'épargne</button>
+      </form>
+    } @else if (genre === 'cooperative') {
       <form class="carte" (ngSubmit)="creerCoop()">
         <label for="cnom">Nom de la coopérative</label>
         <input id="cnom" name="cnom" [(ngModel)]="nom" required placeholder="Ex. : Coopérative des producteurs de sésame de Koudougou">
@@ -50,7 +60,12 @@ export class Nouveau {
   private router = inject(Router);
   fcfa = fcfa;
   frequences = Object.entries(FREQUENCES).map(([cle, f]) => ({ cle, label: f.label }));
-  genre: 'tontine' | 'cooperative' = 'tontine'; produits = '';
+  genre: 'tontine' | 'cooperative' | 'epargne' = 'tontine'; produits = '';
+  valeurPart = 500; partsMax = 5; fondsSocial = 100; tauxPret = 10;
+  creerEpargne() {
+    const gid = this.service.creerEpargne(this.nom.trim(), Number(this.valeurPart), Number(this.partsMax), Number(this.fondsSocial) || 0, Number(this.tauxPret) || 0);
+    this.router.navigate(['/e', gid, 'membres']);
+  }
   listeProduits() { return [...new Set(this.produits.split(',').map((p) => p.trim()).filter(Boolean))]; }
   creerCoop() {
     const gid = this.service.creerCooperative(this.nom.trim(), this.listeProduits());

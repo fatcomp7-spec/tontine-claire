@@ -215,3 +215,7 @@ html.theme-sombre .montants-rapides button { color: #c9c6ff; }
 details.carte summary { font-weight: 700; cursor: pointer; min-height: 32px; }
 label.case { display: flex; gap: 10px; align-items: center; font-weight: 500; }
 label.case input { width: 24px; height: 24px; min-height: 0; flex: none; }
+.ligne-reunion.absent { opacity: .55; }
+.compteur { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; text-align: center; gap: 8px; }
+.compteur button { margin: 0; font-size: 28px; }
+a.badge { text-decoration: none; }

@@ -59,6 +59,7 @@ abstract class PageCoop {
         <a class="bouton c-bilan" [routerLink]="['/c', gid(), 'villages']"><span aria-hidden="true">🏘️</span>Villages et classement</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/c', gid(), 'campagne']">🎯 Campagne et objectifs</a>
+      <a class="bouton secondaire" [routerLink]="['/reunions', gid()]">📋 Réunions et présence</a>
       <a class="bouton secondaire" [routerLink]="['/rapport', gid()]">📄 Rapport pour les partenaires</a>
       <h2>Par produit</h2>
       <div class="carte"><ul class="liste">
