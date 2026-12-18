@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import bf.tontineclaire.auth.EnvoiSms;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +26,10 @@ import tools.jackson.databind.ObjectMapper;
 class AdminTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired EnvoiSms sms;
+    @Autowired JdbcClient db;
+    /** Téléphones vérifiés pendant ces tests (jeton d'appareil par numéro). */
+    private static final Map<String, String> APPAREILS = new ConcurrentHashMap<>();
 
     private JsonNode appel(MockHttpServletRequestBuilder r, String auth, String corps, int statut) throws Exception {
         if (auth != null) r.header("Authorization", auth);
@@ -30,10 +38,25 @@ class AdminTest {
         return s.isEmpty() ? null : json.readTree(s);
     }
     private JsonNode compte(String tel) throws Exception {
-        var r = mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"nom\":\"N" + tel + "\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}")).andReturn().getResponse();
-        if (r.getStatus() == 409) return appel(post("/api/auth/connexion"), null, "{\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}", 200);
-        return json.readTree(r.getContentAsString());
+        // La base de test est gardée d'un lancement à l'autre : on oublie les anciens codes pour ne pas buter sur la limite d'envois.
+        db.sql("delete from codes_otp where telephone = ?").param("226" + tel).update();
+        var d = mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"))
+            .andReturn().getResponse();
+        if (d.getStatus() == 409) return connecter(tel, "2580");
+        var c = appel(post("/api/auth/inscription"), null, "{\"nom\":\"N" + tel + "\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\",\"otp\":\""
+            + sms.dernierCode("226" + tel) + "\"}", 201);
+        APPAREILS.put(tel, c.get("appareil").asString());
+        return c;
+    }
+    /** Connexion ; sur un téléphone pas encore vérifié, passe par le code SMS. */
+    private JsonNode connecter(String tel, String pin) throws Exception {
+        String corps = "{\"telephone\":\"" + tel + "\",\"pin\":\"" + pin + "\",\"appareil\":\"" + APPAREILS.getOrDefault(tel, "") + "\"";
+        var r = mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(corps + "}")).andReturn().getResponse();
+        if (r.getStatus() == 200) return json.readTree(r.getContentAsString());
+        assertThat(r.getStatus()).isEqualTo(202);
+        var c = appel(post("/api/auth/connexion"), null, corps + ",\"otp\":\"" + sms.dernierCode("226" + tel) + "\"}", 200);
+        APPAREILS.put(tel, c.get("appareil").asString());
+        return c;
     }
     private static String bearer(JsonNode c) { return "Bearer " + c.get("jeton").asString(); }
     private String tel() { return "7" + String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits())).substring(0, 7); }
@@ -55,6 +78,39 @@ class AdminTest {
         assertThat(t.get("utilisateur").get("role").asString()).isEqualTo("tresorier");
         appel(get("/api/admin/tableau-de-bord"), bearer(t), null, 403);
         appel(get("/api/admin/tableau-de-bord"), null, null, 401);
+    }
+
+    /** Coopérative : 2 pesées dont 1 annulée (80 kg × 450 F gardés), 1 paiement de 20 000 F. */
+    private String cooperative(String auth, String gid) throws Exception {
+        appel(post("/api/groupes/" + gid + "/evenements"), auth, "[" +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"groupe_cree\",\"date\":\"2026-12-01T08:00:00Z\",\"donnees\":{\"nom\":\"Coop " + gid + "\",\"genre\":\"cooperative\",\"produits\":[\"Sésame\"]}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"membre_ajoute\",\"date\":\"2026-12-01T08:01:00Z\",\"donnees\":{\"membreId\":\"p1\",\"nom\":\"Mariam\",\"tel\":\"\",\"village\":\"Réo\"}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"collecte\",\"date\":\"2026-12-02T08:00:00Z\",\"donnees\":{\"collecteId\":\"k1\",\"producteurId\":\"p1\",\"produit\":\"Sésame\",\"qualite\":\"A\",\"poidsKg\":80,\"prixKg\":450}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"collecte\",\"date\":\"2026-12-02T09:00:00Z\",\"donnees\":{\"collecteId\":\"k2\",\"producteurId\":\"p1\",\"produit\":\"Sésame\",\"qualite\":\"A\",\"poidsKg\":10,\"prixKg\":450}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"collecte_annulee\",\"date\":\"2026-12-02T10:00:00Z\",\"donnees\":{\"collecteId\":\"k2\",\"motif\":\"erreur de balance\"}}," +
+            "{\"id\":\"" + id("ev") + "\",\"type\":\"paiement_producteur\",\"date\":\"2026-12-03T08:00:00Z\",\"donnees\":{\"paiementId\":\"pp1\",\"producteurId\":\"p1\",\"montant\":20000,\"mode\":\"especes\",\"ref\":\"\"}}]", 200);
+        return gid;
+    }
+
+    @Test
+    void tableauDeBordSepareCooperativesEtTontines() throws Exception {
+        String sa = bearer(compte("70000001"));
+        var t = compte(tel());
+        var avant = appel(get("/api/admin/tableau-de-bord"), sa, null, 200);
+        tontine(bearer(t), id("g"));
+        String cid = cooperative(bearer(t), id("g"));
+        var apres = appel(get("/api/admin/tableau-de-bord"), sa, null, 200);
+        assertThat(apres.get("tontines").asLong() - avant.get("tontines").asLong()).isEqualTo(1);
+        assertThat(apres.get("cooperatives").asLong() - avant.get("cooperatives").asLong()).isEqualTo(1);
+        assertThat(apres.get("producteurs").asLong() - avant.get("producteurs").asLong()).isEqualTo(1);
+        assertThat(apres.get("membres").asLong() - avant.get("membres").asLong()).isZero(); // le producteur n'est pas compté comme membre
+        assertThat(apres.get("pesees").asLong() - avant.get("pesees").asLong()).isEqualTo(1); // la pesée annulée est exclue
+        assertThat(apres.get("kgCollectes").asDouble() - avant.get("kgCollectes").asDouble()).isEqualTo(80);
+        assertThat(apres.get("valeurCollectes").asDouble() - avant.get("valeurCollectes").asDouble()).isEqualTo(36000);
+        assertThat(apres.get("payeProducteurs").asDouble() - avant.get("payeProducteurs").asDouble()).isEqualTo(20000);
+        var top = apres.get("topCooperatives");
+        assertThat(top.size()).isBetween(1, 5);
+        for (var c : apres.get("topTontines")) assertThat(c.get("id").asString()).isNotEqualTo(cid);
     }
 
     @Test
@@ -117,7 +173,8 @@ class AdminTest {
         appel(post("/api/admin/utilisateurs/" + uid + "/reactiver"), sa, null, 200);
 
         String pin = appel(post("/api/admin/utilisateurs/" + uid + "/reinitialiser-pin"), sa, null, 200).get("pinTemporaire").asString();
-        var c = appel(post("/api/auth/connexion"), null, "{\"telephone\":\"" + t.get("utilisateur").get("telephone").asString() + "\",\"pin\":\"" + pin + "\"}", 200);
+        String tel8 = t.get("utilisateur").get("telephone").asString().substring(3);
+        var c = connecter(tel8, pin);
         assertThat(c.get("utilisateur").get("doitChangerPin").asBoolean()).isTrue();
         appel(post("/api/compte/pin"), bearer(c), "{\"pin\":\"8642\"}", 200);
 

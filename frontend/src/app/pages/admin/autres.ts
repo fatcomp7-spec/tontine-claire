@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { messageErreur } from '../../services/api.service';
 import { AdminService, Ligne } from '../../services/admin.service';
-import { AdminNav, C, D, DH, F } from './outils';
+import { AdminNav, C, D, DH, F, N } from './outils';
 
 @Component({
   selector: 'app-admin-commissions',
@@ -43,13 +43,13 @@ import { AdminNav, C, D, DH, F } from './outils';
       <button class="secondaire" (click)="admin.telecharger('/export/commissions.csv', 'commissions.csv')">⬇ Exporter (CSV)</button>
       <h3>Par mois</h3>
       <div class="carte"><ul class="liste">
-        @for (m of r.parMois; track m.mois) { <li><span>{{ m.mois }} · {{ m.tours }} tour(s)</span><strong>{{ F(m.commissions) }}</strong></li> }
+        @for (m of r.parMois; track m.mois) { <li><span>{{ m.mois }} · {{ N(m.tours, 'tour') }}</span><strong>{{ F(m.commissions) }}</strong></li> }
         @empty { <li class="discret">Aucun versement.</li> }
       </ul></div>
       <h3>Par tontine</h3>
       <div class="carte"><ul class="liste">
         @for (t of r.parTontine; track t.id) {
-          <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}<br><span class="discret">{{ C(t.commission) }} · {{ t.nbToursVerses }} tour(s) · versé {{ F(t.totalVerse) }}</span></a>
+          <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}<br><span class="discret">{{ C(t.commission) }} · {{ N(t.nbToursVerses, 'tour') }} · versé {{ F(t.totalVerse) }}</span></a>
             <strong>{{ F(t.totalCommissions) }}</strong></li>
         }
       </ul></div>
@@ -58,7 +58,7 @@ import { AdminNav, C, D, DH, F } from './outils';
 })
 export class AdminCommissions {
   admin = inject(AdminService);
-  F = F; C = C;
+  F = F; C = C; N = N;
   superAdmin = this.admin.estSuperAdmin();
   defaut = { mode: 'aucune', valeur: 0, base: 'tour' };
   rapport = signal<Ligne | null>(null);
@@ -75,7 +75,7 @@ export class AdminCommissions {
   }
   async appliquerATous() {
     if (!confirm('Appliquer la commission par défaut à toutes les tontines actives sans commission ? Les membres le verront dans leur historique.')) return;
-    try { const r = await this.admin.post('/commissions/appliquer-defaut'); this.message.set(`${r.tontines} tontine(s) mises à jour.`); this.rapport.set(await this.admin.get('/commissions/rapport')); }
+    try { const r = await this.admin.post('/commissions/appliquer-defaut'); this.message.set(`${r.tontines} ${r.tontines > 1 ? 'tontines mises' : 'tontine mise'} à jour.`); this.rapport.set(await this.admin.get('/commissions/rapport')); }
     catch (e) { this.erreur.set(messageErreur(e)); }
   }
 }

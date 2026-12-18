@@ -5,6 +5,7 @@ import { FREQUENCES, dateFr, fcfa, texteCommission, tourEnCours } from '../domai
 import { messageErreur } from '../services/api.service';
 import { membresEnRetard } from '../domaine/regles';
 import { GroupesService } from '../services/groupes.service';
+import { PreferencesService, montantParle } from '../services/preferences.service';
 
 @Component({
   selector: 'app-groupe',
@@ -14,11 +15,14 @@ import { GroupesService } from '../services/groupes.service';
     @if (etat().groupe; as g) {
       <h1>{{ g.nom }}</h1>
       @if (tour(); as t) {
-        <div class="carte">
+        <div class="carte vedette">
           <div class="discret">Tour n°{{ t.numero }} sur {{ etat().membres.length }} · {{ dateFr(t.date) }}</div>
           <div>Bénéficiaire : <strong>{{ t.beneficiaire.nom }}</strong></div>
           <div class="gros">{{ fcfa(t.collecte) }} <span class="discret">/ {{ fcfa(t.pot) }}</span></div>
           <div class="barre"><div [style.width.%]="pourcent()"></div></div>
+          @if (prefs.voix() && prefs.peutParler()) {
+            <button class="secondaire petit ecouter" (click)="prefs.parler('Tour ' + t.numero + '. ' + t.beneficiaire.nom + ' reçoit le pot. Collecté : ' + parle(t.collecte) + ' sur ' + parle(t.pot) + '.')">🔊 Écouter</button>
+          }
           @if (t.versement) {
             <div class="ok">✅ Versé à {{ t.beneficiaire.nom }} le {{ dateFr(t.versement.date) }}</div>
           } @else if (t.manquants.length) {
@@ -31,12 +35,14 @@ import { GroupesService } from '../services/groupes.service';
         <div class="carte">Ajoutez les membres pour créer le calendrier des tours.</div>
       }
       <div class="grille">
-        <a class="bouton" [routerLink]="['/g', gid(), 'cotiser']"><span>💰</span>Cotisation</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'membres']"><span>👥</span>Membres</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'tours']"><span>📅</span>Tours</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'journal']"><span>📖</span>Historique</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'retards']"><span>⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
-        <a class="bouton" [routerLink]="['/g', gid(), 'caisse']"><span>🏦</span>Caisse et prêts</a>
+        <a class="bouton c-cotisation" [routerLink]="['/g', gid(), 'cotiser']"><span aria-hidden="true">💰</span>Enregistrer une cotisation</a>
+        <a class="bouton c-membres" [routerLink]="['/g', gid(), 'membres']"><span aria-hidden="true">👥</span>Membres</a>
+        <a class="bouton c-tours" [routerLink]="['/g', gid(), 'tours']"><span aria-hidden="true">📅</span>Tours</a>
+        <a class="bouton c-historique" [routerLink]="['/g', gid(), 'journal']"><span aria-hidden="true">📖</span>Historique</a>
+        <a class="bouton c-retards" [routerLink]="['/g', gid(), 'retards']"><span aria-hidden="true">⏰</span>Retards{{ nbRetards() ? ' (' + nbRetards() + ')' : '' }}</a>
+        <a class="bouton c-caisse" [routerLink]="['/g', gid(), 'caisse']"><span aria-hidden="true">🏦</span>Caisse et prêts</a>
+        <a class="bouton c-stats" [routerLink]="['/g', gid(), 'stats']"><span aria-hidden="true">📊</span>Statistiques</a>
+        <a class="bouton c-bilan" [routerLink]="['/g', gid(), 'bilan']"><span aria-hidden="true">🧾</span>Bilan du cycle</a>
       </div>
       <a class="bouton secondaire" [routerLink]="['/g', gid(), 'reglement']">📜 Règlement du groupe</a>
       <a class="bouton secondaire" [routerLink]="['/reunions', gid()]">📋 Réunions et présence</a>
@@ -60,6 +66,8 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class GroupePage {
   service = inject(GroupesService);
+  prefs = inject(PreferencesService);
+  parle = montantParle;
   gid = input.required<string>();
   dateFr = dateFr; fcfa = fcfa;
   erreur = signal<string | null>(null);

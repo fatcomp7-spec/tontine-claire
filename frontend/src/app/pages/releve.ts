@@ -1,13 +1,15 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { MODES, dateFr, fcfa, releveMembre, texteReleve } from '../domaine/tontine';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { AvisService } from '../services/avis.service';
+import { MODES, dateFr, fcfa, peutRetirer, releveMembre, texteReleve } from '../domaine/tontine';
 import { GroupesService } from '../services/groupes.service';
 import { penalitesMembre } from '../domaine/regles';
 import { StockageService } from '../services/stockage.service';
 
 @Component({
   selector: 'app-releve',
-  imports: [RouterLink],
+  imports: [RouterLink, FormsModule],
   template: `
     <a class="retour" [routerLink]="['/g', gid(), 'membres']">← Retour</a>
     @if (r(); as r) {
@@ -33,6 +35,7 @@ import { StockageService } from '../services/stockage.service';
         <div class="carte"><div class="discret">Prêt du {{ dateFr(p.date) }}</div>
           <div>{{ fcfa(p.rembourse) }} remboursés sur {{ fcfa(p.du) }} · <strong>reste {{ fcfa(p.reste) }}</strong> · échéance {{ dateFr(p.echeance) }}</div></div>
       }
+      <a class="bouton secondaire" [routerLink]="['/g', gid(), 'm', mid(), 'annuel']">📄 Relevé de l'année (PDF)</a>
       <h2>Envoyer le relevé</h2>
       @if (tel()) {
         <a class="bouton" [href]="lienSms()">✉️ Par SMS</a>
@@ -44,17 +47,63 @@ import { StockageService } from '../services/stockage.service';
           <li [class.barree]="c.annulee"><span>Tour {{ c.tour }} · {{ dateFr(c.date) }}<br>
             <span class="discret">{{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}{{ c.annulee ? ' · annulée : ' + c.annulee.motif : '' }}</span></span>
             <strong>{{ fcfa(c.montant) }}</strong></li>
+          @if (c.note) { <li class="discret note">« {{ c.note }} »</li> }
         } @empty { <li class="discret">Aucune cotisation.</li> }
       </ul></div>
+
+      <h2>Fiche du membre</h2>
+      @if (edition()) {
+        <form class="carte" (ngSubmit)="enregistrer()">
+          <label for="mnom">Nom</label><input id="mnom" name="mnom" [(ngModel)]="nom" required>
+          <label for="mtel">Téléphone</label><input id="mtel" name="mtel" type="tel" inputmode="tel" [(ngModel)]="tel2" placeholder="70 00 00 00">
+          <button type="submit" [disabled]="!nom.trim()">Enregistrer</button>
+          <button type="button" class="secondaire" (click)="edition.set(false)">Annuler</button>
+        </form>
+      } @else {
+        <button class="secondaire" (click)="ouvrirEdition()">✏️ Corriger le nom ou le numéro</button>
+      }
+      @if (peutRetirer()) {
+        @if (retrait()) {
+          <form class="carte" (ngSubmit)="retirer()">
+            <label for="motif">Pourquoi retirer {{ r.membre.nom }} ?</label>
+            <input id="motif" name="motif" [(ngModel)]="motif" required placeholder="Ex. : a quitté le village">
+            <p class="discret">Les tours des membres suivants avancent d'une place. Le retrait reste visible dans l'historique.</p>
+            <button type="submit" class="danger" [disabled]="!motif.trim()">Retirer du groupe</button>
+            <button type="button" class="secondaire" (click)="retrait.set(false)">Annuler</button>
+          </form>
+        } @else {
+          <button class="secondaire" (click)="retrait.set(true)">Retirer ce membre</button>
+        }
+      } @else {
+        <p class="discret">Un membre ne peut plus être retiré une fois les cotisations commencées. Pour changer son tour, utilisez « Échanger deux tours » dans le calendrier.</p>
+      }
     }
   `,
 })
 export class Releve {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
+  private router = inject(Router);
   private stockage = inject(StockageService);
   gid = input.required<string>();
   mid = input.required<string>();
   dateFr = dateFr; fcfa = fcfa; modes = MODES;
+  edition = signal(false); retrait = signal(false);
+  nom = ''; tel2 = ''; motif = '';
+  peutRetirer = computed(() => peutRetirer(this.etat()));
+
+  ouvrirEdition() { const m = this.r()!.membre; this.nom = m.nom; this.tel2 = m.tel; this.edition.set(true); }
+  enregistrer() {
+    this.service.ajouter(this.gid(), { type: 'membre_modifie', membreId: this.mid(), nom: this.nom.trim(), tel: this.tel2.trim() });
+    this.edition.set(false);
+    this.avis.montrer('Fiche du membre corrigée');
+  }
+  retirer() {
+    const nom = this.r()!.membre.nom;
+    this.service.ajouter(this.gid(), { type: 'membre_retire', membreId: this.mid(), motif: this.motif.trim() });
+    this.avis.montrer(`${nom} a été retiré du groupe`);
+    this.router.navigate(['/g', this.gid(), 'membres']);
+  }
 
   etat = computed(() => (this.service.version(), this.service.etat(this.gid())));
   r = computed(() => releveMembre(this.etat(), this.mid()));

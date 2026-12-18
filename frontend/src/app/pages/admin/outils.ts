@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { dateFr, fcfa, texteCommission, RegleCommission } from '../../domaine/tontine';
+import { dateFr, fcfa, telAffiche, texteCommission, RegleCommission } from '../../domaine/tontine';
 
 /** Menu commun de l'espace d'administration. */
 @Component({
@@ -25,4 +25,8 @@ export const F = (n: unknown) => fcfa(Number(n ?? 0));
 export const D = (iso: unknown) => (iso ? dateFr(String(iso)) : '—');
 export const DH = (iso: unknown) => (iso ? `${dateFr(String(iso))} ${String(iso).slice(11, 16)}` : '—');
 export const C = (c: unknown) => (c ? texteCommission(c as RegleCommission) : 'Aucune commission');
+/** Numéro lisible : « +226 70 00 00 01 ». */
+export const T = (tel: unknown) => telAffiche(String(tel ?? ''));
+/** Nombre et mot accordé : N(1, 'membre') → « 1 membre », N(2, 'membre') → « 2 membres ». */
+export const N = (n: unknown, mot: string, pluriel = mot + 's') => `${Number(n ?? 0)} ${Number(n ?? 0) > 1 ? pluriel : mot}`;
 export const ROLES: Record<string, string> = { tresorier: 'Trésorier', admin: 'Admin (support)', super_admin: 'Super admin' };

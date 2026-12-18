@@ -66,11 +66,76 @@ Drive it:
 cd .claude/skills/run-tontine-claire && node driver.mjs
 ```
 
-The driver creates a treasurer account (random phone `7xxxxxxx`, PIN `2468`), creates a tontine at 5 000 F,
-adds 2 members, opens the group page, then checks via `GET /api/groupes/{id}/evenements` that the 3 events
-reached the server. Prints `OK` / exit 0, or `FAIL <reason>` / exit 1 plus `zz-echec.png`.
+The driver first checks that « Nouvelle tontine » without an account leads to the account page, then creates a treasurer
+account (random phone `7xxxxxxx`, PIN `2468`, SMS code read from the API log), creates a tontine at 5 000 F,
+adds 2 members, opens the group page, checks via `GET /api/groupes/{id}/evenements` that the 3 events
+reached the server, then records a cash cotisation and visits every treasurer page. Prints `OK` / exit 0, or `FAIL <reason>` / exit 1 plus `zz-echec.png`.
 
-Screenshots (390×844, phone-sized): `01-accueil.png`, `02-membres.png`, `03-groupe.png` in `.claude/skills/run-tontine-claire/shots/` (2nd arg overrides; 1st arg = base URL). **Look at them.**
+Screenshots (390×844, phone-sized), one per page: `01-accueil` … `12-accueil-avec-tontine` (cotisation, reçu, tours, historique, retards, caisse, règlement, relevé) in `.claude/skills/run-tontine-claire/shots/` (2nd arg overrides; 1st arg = base URL). **Look at them.**
+Cooperative module (routes `/#/c/<id>/...` and `/#/rapport/<id>`), same servers:
+
+```bash
+cd .claude/skills/run-tontine-claire && node coop.mjs
+```
+
+Creates a cooperative (Sésame, Karité), 2 producers, prices, a weighing, a payment, then screenshots
+`c01-nouvelle-coop` … `c10-accueil` (incl. the partner report) and checks the 7 events reached the API.
+
+Admin area and member read-only links (`/#/admin/...`, `/#/voir/<id>/<jeton>`):
+
+```bash
+cd .claude/skills/run-tontine-claire && node admin.mjs
+```
+
+Logs in as super admin `70000001` (needs `SUPER_ADMIN_TELEPHONE=70000001` on the API; the account is created on
+the first run, then reused with PIN `2468`), seeds a tontine and a cooperative, screenshots every admin page on a
+1280-px screen (`a01` … `a09`) plus the dashboard on a phone (`a10`), then opens both consultation links in a
+browser with no account (`v01`, `v02`) and a fake link (`v03`, must say « Lien invalide »).
+Expected console errors: one `409` (account already exists, the script then logs in) and two `404` (fake links).
+It prints `login with SMS code` on the first run in a while, `login on a known device` afterwards.
+
+Daily tontine features (member search/edit/removal, draw, swap, WhatsApp calendar, .ics, several tours paid at once, due-date banner):
+
+```bash
+cd .claude/skills/run-tontine-claire && node quotidien.mjs
+```
+
+Screenshots `q01-recherche` … `q07-historique`; checks the new event types reached the API.
+
+Statistics and documents (stats + chart, CSV export, certificate, yearly statement, cycle report, new cycle, home summary):
+
+```bash
+cd .claude/skills/run-tontine-claire && node documents.mjs
+```
+
+Screenshots `d01-attestation` … `d06-accueil-resume`; it reads the downloaded CSV to check its rows.
+
+Cooperative advanced features (search, advance, payment slip, stock + sale with margin, price curve, villages, campaign goals):
+
+```bash
+cd .claude/skills/run-tontine-claire && node coop-plus.mjs
+```
+
+Screenshots `k01-recherche` … `k07-tableau-objectifs`.
+
+App, account and comfort (help, dark mode + large text, name, verified phones, a second browser context as a second phone, « Déconnecter tous les autres téléphones » → the other token gets 401, quick amounts, offline entry + ⏳ badge, app lock):
+
+```bash
+cd .claude/skills/run-tontine-claire && node confort.mjs
+```
+
+Screenshots `r01-aide` … `r07-verrou`. Every route is preloaded (`withPreloading(PreloadAllModules)`), so the driver waits for `networkidle` before `setOffline(true)`; the dev server has no service worker, and a lazy page not yet downloaded fails with « Failed to fetch dynamically imported module ». Back online the app syncs by itself, so the ⏳ badge can vanish before a click.
+
+**Domain tests without Vite.** `ng test` cannot start on this PC (Application Control blocks Vite's rolldown binding).
+The pure rules in `frontend/src/app/domaine/*.spec.ts` run with esbuild and a tiny vitest stand-in:
+
+```bash
+cd .claude/skills/run-tontine-claire && node domaine-tests.mjs
+```
+
+Prints each test and `N/N tests passent`; exit 1 on a failure. Supported matchers: toBe, toEqual, toContain, toMatch,
+toMatchObject, toBeNull, toBeLessThan, toBeGreaterThan, toBeTruthy (+ `.not`). Add one there if a new spec needs it.
+
 To cover another page, copy a block in `driver.mjs` — every page is reachable from the group page buttons
 (Cotisation, Membres, Tours, Historique, Retards, Caisse et prêts, Règlement).
 
@@ -105,6 +170,13 @@ grep -h "Tests run" target/surefire-reports/*.txt  # AdminTest 6 + ApiTest 6, ~1
   or `/compte` silently lands on the home page — use `/#/...` or click the links.
 - **Local-first app**: tontines live in `localStorage` (`tc:*` keys) and are pushed to the API by a background outbox.
   The session (JWT in `.jeton`) is in `localStorage['tc:session']`. Poll the API, don't assume an immediate write.
+- **SMS codes (OTP) are read from the API log.** The API runs with `SMS_MODE=test` (default): nothing is sent, each code is
+  logged as `[SMS test] à +226XXXXXXXX : Tontine Claire : votre code est 123456 …`. `compte.mjs` (shared by the 3 drivers)
+  greps `logs/backend.log` for it, so **the API's output must be redirected there** (as in Launch), or set `BACKEND_LOG`.
+  Signup always needs a code; login needs one only from an unknown phone (no `tc:appareil` token in localStorage).
+- **SMS limits bite when re-running**: 1 code per minute and 5 per hour per number. `admin.mjs` keeps the super admin's
+  device token in `logs/appareil-70000001.json` so reruns skip the SMS; delete that file to test the SMS login again.
+  If you hit « Trop de codes demandés », wait or `docker exec tontine-db psql -U tontine -c "delete from codes_otp"`.
 - **One account per phone**: the API refuses a number already registered, hence the random phone in the driver.
   Each driver run leaves a user + tontine in the `tontine` DB; `docker rm -f tontine-db` resets everything.
 - **`confirm()`/`alert()`** are used (logout, import errors): the driver auto-accepts dialogs.

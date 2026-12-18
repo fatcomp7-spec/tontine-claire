@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MODES, Mode, dateFr, fcfa, nouvelId } from '../domaine/tontine';
 import { LigneRetard, membresEnRetard, texteRappel } from '../domaine/regles';
+import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -17,7 +18,7 @@ import { GroupesService } from '../services/groupes.service';
     @for (l of lignes(); track l.membre.id) {
       <div class="carte">
         <div class="titre-carte">{{ l.membre.nom }}</div>
-        @if (l.impayes.length) { <div class="ko">Cotisation non reçue : tour {{ l.impayes.join(', ') }}</div> }
+        @if (l.impayes.length) { <div class="ko">Cotisation non reçue : {{ l.impayes.length > 1 ? 'tours' : 'tour' }} {{ l.impayes.join(', ') }}</div> }
         @if (l.penalites.reste) { <div class="ko">Pénalités à payer : {{ fcfa(l.penalites.reste) }} <span class="discret">({{ l.penalites.nbPenalisables }} retard(s) · déjà payé {{ fcfa(l.penalites.payee) }})</span></div> }
         @for (p of l.pretsEnRetard; track p.id) { <div class="ko">Prêt : reste {{ fcfa(p.reste) }}, échéance {{ dateFr(p.echeance) }} dépassée</div> }
         @if (tel(l)) {
@@ -27,10 +28,10 @@ import { GroupesService } from '../services/groupes.service';
         @if (l.penalites.reste) {
           @if (ouvert() === l.membre.id) {
             <form (ngSubmit)="encaisser(l)">
-              <label>Montant reçu</label>
-              <input name="montant" type="number" inputmode="numeric" [(ngModel)]="montant">
-              <div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="mode" [value]="m[0]" [(ngModel)]="mode"> {{ m[1] }}</label> }</div>
-              @if (mode !== 'especes') { <label>Référence</label><input name="ref" [(ngModel)]="ref"> }
+              <label for="pen-montant">Montant reçu</label>
+              <input id="pen-montant" name="montant" type="number" inputmode="numeric" [(ngModel)]="montant">
+              <fieldset><legend>Comment ?</legend><div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="mode" [value]="m[0]" [(ngModel)]="mode"> {{ m[1] }}</label> }</div></fieldset>
+              @if (mode !== 'especes') { <label for="pen-ref">Référence</label><input id="pen-ref" name="ref" [(ngModel)]="ref"> }
               <button type="submit" [disabled]="!(montant > 0) || (mode !== 'especes' && !ref.trim())">✅ Enregistrer la pénalité payée</button>
               <button type="button" class="secondaire" (click)="ouvert.set(null)">Annuler</button>
             </form>
@@ -46,6 +47,7 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class Retards {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
   gid = input.required<string>();
   fcfa = fcfa; dateFr = dateFr;
   modes = Object.entries(MODES);
@@ -62,5 +64,6 @@ export class Retards {
     this.service.ajouter(this.gid(), { type: 'penalite_payee', penaliteId: nouvelId('p'), membreId: l.membre.id,
       montant: Number(this.montant), mode: this.mode, ref: this.mode === 'especes' ? '' : this.ref.trim() });
     this.ouvert.set(null);
+    this.avis.montrer('Pénalité payée enregistrée');
   }
 }

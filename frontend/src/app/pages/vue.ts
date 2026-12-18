@@ -1,8 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Evenement, kg, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours, nomMembre } from '../domaine/tontine';
 import { FormsModule } from '@angular/forms';
 import { dernierControle, verifierRecu } from '../domaine/confiance';
-import { parler, voixDisponible } from '../services/voix';
-import { Evenement, kg, dateFr, etatGroupe, fcfa, libelle, releveMembre, texteCommission, tourEnCours } from '../domaine/tontine';
+import { PreferencesService } from '../services/preferences.service';
 import { ApiService } from '../services/api.service';
 import { comptes, etatCooperative, resumeCoop } from '../domaine/cooperative';
 import { penalitesMembre, pretsEnCours, soldeCaisse } from '../domaine/regles';
@@ -20,10 +20,11 @@ import { aujourdhui } from '../domaine/tontine';
     } @else if (!vue()) {
       <h1>Pas de réseau</h1><p>Ouvrez ce lien quand vous aurez du réseau.</p>
     } @else if (coop(); as c) {
-      <h1>🌾 {{ c.nom }}</h1>
+      <h1><span aria-hidden="true">🌾</span> {{ c.nom }}</h1>
       <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
       @if (voix) { <button class="secondaire" (click)="ecouter()">🔊 Écouter</button> }
-      <div class="carte">
+      <div class="carte vedette">
+        <div class="discret">Collecté depuis le début</div>
         <div class="gros">{{ kg(rc().kg) }}</div>
         <div>Valeur {{ fcfa(rc().du) }} · payé {{ fcfa(rc().paye) }} · reste {{ fcfa(rc().reste) }}</div>
       </div>
@@ -71,7 +72,7 @@ import { aujourdhui } from '../domaine/tontine';
       <p class="discret">👁 Consultation · {{ horsLigne() ? 'hors ligne, données du ' + dateFr(vue()!.le) : 'à jour' }}</p>
       @if (voix) { <button class="secondaire" (click)="ecouter()">🔊 Écouter</button> }
       @if (tour(); as t) {
-        <div class="carte">
+        <div class="carte vedette">
           <div class="discret">Tour n°{{ t.numero }} · {{ dateFr(t.date) }} · pour <strong>{{ t.beneficiaire.nom }}</strong></div>
           <div class="gros">{{ fcfa(t.collecte) }} <span class="discret">/ {{ fcfa(t.pot) }}</span></div>
           @if (t.versement) { <div class="ok">✅ Versé : {{ fcfa(t.versement.net) }}</div> }
@@ -146,7 +147,7 @@ export class Vue {
   }));
   historique = computed(() => {
     const e = this.etat();
-    const nom = (id: string) => e.membres.find((m) => m.id === id)?.nom ?? '?';
+    const nom = nomMembre(e);
     return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({
       id: ev.id, date: ev.date, texte: libelle(ev, nom),
       annulee: ev.type === 'cotisation' && !!e.cotisations.find((c) => c.id === ev.cotisationId)?.annulee,
@@ -171,7 +172,7 @@ export class Vue {
         pret: prets.reduce((s, p) => s + p.reste, 0), retard: prets.some((p) => p.echeance < j) }; }); });
   historiqueEp = computed(() => { const e = this.ep()!; const nom = (id: string) => e.membres.find((m) => m.id === id)?.nom ?? '?';
     return [...(this.vue()?.journal ?? [])].reverse().map((ev) => ({ id: ev.id, date: ev.date, texte: libelle(ev, nom) })); });
-  voix = voixDisponible(); abs = Math.abs; numero = '';
+  private prefs = inject(PreferencesService); voix = this.prefs.voix() && this.prefs.peutParler(); abs = Math.abs; numero = '';
   controle = computed(() => dernierControle(this.vue()?.journal ?? []));
   recu = () => { const c = verifierRecu(this.etat(), this.numero); return c && { ...c, annulee: c.annulee?.motif ?? '' }; };
   ecouter() {
@@ -190,22 +191,32 @@ export class Vue {
       for (const m of this.membres()) l.push(`${m.nom} : ${m.retard ? 'en retard' : 'à jour'}, son tour le ${dateFr(m.date)}.`);
     }
     if (k) l.push(k.ecart === 0 ? 'Dernier contrôle de caisse : la caisse est juste.' : `Dernier contrôle de caisse : ${k.ecart > 0 ? 'surplus' : 'manque'} de ${fcfa(Math.abs(k.ecart))}.`);
-    parler(l.join(' '));
+    this.prefs.parler(l.join(' ').replace(/(\d)\s?F\b/g, '$1 francs').replace(/n°/gi, 'numéro '));
   }
   kg = kg;
   noms = (l: { nom: string }[]) => l.map((m) => m.nom).join(', ');
 
-  async ngOnInit() {
-    this.vue.set(this.stockage.vue(this.gid(), this.jeton()));
+  // Recharge à chaque lien : Angular réutilise la page quand on passe d'un lien de consultation à un autre.
+  constructor() {
+    effect(() => { const gid = this.gid(), jeton = this.jeton(); untracked(() => void this.charger(gid, jeton)); });
+  }
+
+  private async charger(gid: string, jeton: string) {
+    const toujoursLeMeme = () => this.gid() === gid && this.jeton() === jeton;
+    this.chargement.set(true);
+    this.horsLigne.set(true);
+    this.vue.set(this.stockage.vue(gid, jeton));
     try {
-      const journal = await this.api.consulter(this.gid(), this.jeton());
-      this.stockage.garderVue(this.gid(), this.jeton(), journal);
-      this.vue.set(this.stockage.vue(this.gid(), this.jeton()));
+      const journal = await this.api.consulter(gid, jeton);
+      this.stockage.garderVue(gid, jeton, journal);
+      if (!toujoursLeMeme()) return; // réponse d'un lien déjà quitté
+      this.vue.set(this.stockage.vue(gid, jeton));
       this.horsLigne.set(false);
     } catch (e: unknown) {
+      if (!toujoursLeMeme()) return;
       if ((e as { status?: number }).status === 404) { this.vue.set({ journal: [], le: new Date().toISOString() }); this.horsLigne.set(false); }
     } finally {
-      this.chargement.set(false);
+      if (toujoursLeMeme()) this.chargement.set(false);
     }
   }
 }

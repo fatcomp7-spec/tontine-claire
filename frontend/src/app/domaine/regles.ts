@@ -74,9 +74,13 @@ export function texteRecu(etat: Etat, cotisationId: string): string {
   const c = etat.cotisations.find((x) => x.id === cotisationId)!;
   const m = etat.membres.find((x) => x.id === c.membreId)!;
   const modes: Record<string, string> = { especes: 'especes', orange: 'Orange Money', moov: 'Moov Money', autre: 'autre' };
+  // Plusieurs tours payés ensemble : un seul reçu pour le lot.
+  const lot = c.lot ? etat.cotisations.filter((x) => x.lot === c.lot && !x.annulee) : [c];
+  const total = lot.reduce((t, x) => t + x.montant, 0);
   return [
     `${etat.groupe!.nom} - RECU`,
-    `${m.nom} a verse ${fcfa(c.montant)} pour le tour ${c.tour}`,
+    lot.length > 1 ? `${m.nom} a verse ${fcfa(total)} pour les tours ${lot.map((x) => x.tour).join(', ')}`
+      : `${m.nom} a verse ${fcfa(c.montant)} pour le tour ${c.tour}`,
     `le ${dateFr(c.date)} (${modes[c.mode]}${c.ref ? ' ' + c.ref : ''})`,
     `N° ${c.id.slice(-8).toUpperCase()} (verifiable avec le lien du groupe)`,
   ].join('\n');

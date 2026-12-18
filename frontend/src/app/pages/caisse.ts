@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MODES, Mode, Pret, aujourdhui, dateFr, fcfa, nouvelId } from '../domaine/tontine';
 import { pretsEnCours, soldeCaisse, verifierPret } from '../domaine/regles';
+import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -26,9 +27,9 @@ import { GroupesService } from '../services/groupes.service';
         <div [class]="p.echeance < jour ? 'ko' : 'discret'">Échéance : {{ dateFr(p.echeance) }}{{ p.echeance < jour ? ' (dépassée)' : '' }}</div>
         @if (rembOuvert() === p.id) {
           <form (ngSubmit)="rembourser(p)">
-            <label>Montant remboursé</label><input name="m" type="number" inputmode="numeric" [(ngModel)]="rMontant">
-            <div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="rmode" [value]="m[0]" [(ngModel)]="rMode"> {{ m[1] }}</label> }</div>
-            @if (rMode !== 'especes') { <label>Référence</label><input name="rref" [(ngModel)]="rRef"> }
+            <label for="rm">Montant remboursé</label><input id="rm" name="m" type="number" inputmode="numeric" [(ngModel)]="rMontant">
+            <fieldset><legend>Comment ?</legend><div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="rmode" [value]="m[0]" [(ngModel)]="rMode"> {{ m[1] }}</label> }</div></fieldset>
+            @if (rMode !== 'especes') { <label for="rref">Référence</label><input id="rref" name="rref" [(ngModel)]="rRef"> }
             <button type="submit" [disabled]="!(rMontant > 0) || rMontant > p.reste || (rMode !== 'especes' && !rRef.trim())">✅ Enregistrer le remboursement</button>
             <button type="button" class="secondaire" (click)="rembOuvert.set(null)">Annuler</button>
           </form>
@@ -45,19 +46,19 @@ import { GroupesService } from '../services/groupes.service';
       <label for="pmontant">Montant (F CFA)</label><input id="pmontant" name="pmontant" type="number" inputmode="numeric" [(ngModel)]="pMontant">
       <label for="ptaux">Intérêt (% pour toute la durée, 0 = sans intérêt)</label><input id="ptaux" name="ptaux" type="number" inputmode="decimal" [(ngModel)]="pTaux">
       <label for="pech">À rembourser avant le</label><input id="pech" name="pech" type="date" [(ngModel)]="pEcheance">
-      <div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="pmode" [value]="m[0]" [(ngModel)]="pMode"> {{ m[1] }}</label> }</div>
-      @if (pMode !== 'especes') { <label>Référence</label><input name="pref" [(ngModel)]="pRef"> }
+      <fieldset><legend>Comment ?</legend><div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="pmode" [value]="m[0]" [(ngModel)]="pMode"> {{ m[1] }}</label> }</div></fieldset>
+      @if (pMode !== 'especes') { <label for="pref">Référence</label><input id="pref" name="pref" [(ngModel)]="pRef"> }
       @if (pMontant > 0) { <p class="discret">À rembourser : {{ fcfa(pMontant * (1 + (pTaux || 0) / 100)) }}</p> }
-      @if (erreurs().length) { <div class="erreurs">@for (e of erreurs(); track e) { <div>{{ e }}</div> }</div> }
+      @if (erreurs().length) { <div class="erreurs" role="alert">@for (e of erreurs(); track e) { <div>{{ e }}</div> }</div> }
       <button type="submit">🤝 Accorder le prêt</button>
     </form>
 
     <h2>Mouvement de caisse</h2>
     <form class="carte" (ngSubmit)="mouvement()">
-      <div class="choix">
+      <fieldset><legend class="sans-marge">Entrée ou sortie ?</legend><div class="choix">
         <label><input type="radio" name="sens" value="entree" [(ngModel)]="mSens"> Entrée (apport, don…)</label>
         <label><input type="radio" name="sens" value="sortie" [(ngModel)]="mSens"> Sortie (dépense…)</label>
-      </div>
+      </div></fieldset>
       <label for="mm">Montant (F CFA)</label><input id="mm" name="mm" type="number" inputmode="numeric" [(ngModel)]="mMontant">
       <label for="mmotif">Motif (visible par tous)</label><input id="mmotif" name="mmotif" [(ngModel)]="mMotif" placeholder="Ex. : apport de départ, achat du cahier">
       <button type="submit" [disabled]="!(mMontant > 0) || !mMotif.trim() || (mSens === 'sortie' && mMontant > solde())">Enregistrer</button>
@@ -74,6 +75,7 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class Caisse {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
   gid = input.required<string>();
   fcfa = fcfa; dateFr = dateFr; jour = aujourdhui();
   modes = Object.entries(MODES);
@@ -97,6 +99,7 @@ export class Caisse {
     this.erreurs.set(pb);
     if (pb.length) return;
     this.service.ajouter(this.gid(), { type: 'pret_accorde', pretId: nouvelId('pr'), ...s, mode: this.pMode, ref: this.pMode === 'especes' ? '' : this.pRef.trim() });
+    this.avis.montrer(`Prêt de ${fcfa(s.montant)} à ${this.nom(s.membreId)} enregistré`);
     this.pMontant = 0; this.pTaux = 0; this.pEcheance = ''; this.pRef = '';
   }
   ouvrirRemb(p: Pret) { this.rembOuvert.set(p.id); this.rMontant = p.reste; this.rMode = 'especes'; this.rRef = ''; }
@@ -104,9 +107,11 @@ export class Caisse {
     this.service.ajouter(this.gid(), { type: 'remboursement', remboursementId: nouvelId('r'), pretId: p.id, montant: Number(this.rMontant),
       mode: this.rMode, ref: this.rMode === 'especes' ? '' : this.rRef.trim() });
     this.rembOuvert.set(null);
+    this.avis.montrer('Remboursement enregistré');
   }
   mouvement() {
     this.service.ajouter(this.gid(), { type: 'caisse_mouvement', mouvementId: nouvelId('mv'), sens: this.mSens, montant: Number(this.mMontant), motif: this.mMotif.trim() });
+    this.avis.montrer(this.mSens === 'entree' ? 'Entrée en caisse enregistrée' : 'Sortie de caisse enregistrée');
     this.mMontant = 0; this.mMotif = '';
   }
 }

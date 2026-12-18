@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MODES, dateFr, fcfa } from '../domaine/tontine';
 import { texteRecu } from '../domaine/regles';
 import { GroupesService } from '../services/groupes.service';
+import { PreferencesService, montantParle } from '../services/preferences.service';
 
 /** Affiché juste après une cotisation : le trésorier envoie le reçu au membre. */
 @Component({
@@ -14,10 +15,12 @@ import { GroupesService } from '../services/groupes.service';
       <div class="carte recu">
         <div class="discret">Reçu n° {{ c.id.slice(-8).toUpperCase() }}</div>
         <div class="titre-carte">{{ membre()?.nom }}</div>
-        <div class="gros">{{ fcfa(c.montant) }}</div>
-        <div>Tour {{ c.tour }} · {{ dateFr(c.date) }} · {{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}</div>
+        <div class="gros">{{ fcfa(total()) }}</div>
+        <div>{{ lot().length > 1 ? 'Tours ' + tours() : 'Tour ' + c.tour }} · {{ dateFr(c.date) }} · {{ modes[c.mode] }}{{ c.ref ? ' · ' + c.ref : '' }}</div>
+        @if (c.note) { <div class="discret">« {{ c.note }} »</div> }
         <div class="discret">Le membre peut vérifier ce numéro avec le lien du groupe.</div>
       </div>
+      @if (prefs.voix() && prefs.peutParler()) { <button class="secondaire" (click)="ecouter()">🔊 Écouter le reçu</button> }
       @if (tel()) {
         <a class="bouton" [href]="'sms:' + tel() + '?body=' + texte()">✉️ Envoyer le reçu par SMS</a>
         <a class="bouton secondaire" [href]="'https://wa.me/' + telIntl() + '?text=' + texte()" target="_blank" rel="noopener">💬 Envoyer par WhatsApp</a>
@@ -34,6 +37,14 @@ export class Recu {
   fcfa = fcfa; dateFr = dateFr; modes = MODES;
   etat = computed(() => (this.service.version(), this.service.etat(this.gid())));
   c = computed(() => this.etat().cotisations.find((x) => x.id === this.cid()));
+  prefs = inject(PreferencesService);
+  ecouter() {
+    const c = this.c()!;
+    this.prefs.parler(`${this.membre()?.nom ?? ''} a payé ${montantParle(this.total())}, ${this.lot().length > 1 ? 'pour les tours ' + this.tours() : 'pour le tour ' + c.tour}.`);
+  }
+  lot = computed(() => { const c = this.c(); return c?.lot ? this.etat().cotisations.filter((x) => x.lot === c.lot) : c ? [c] : []; });
+  total = computed(() => this.lot().reduce((t, x) => t + x.montant, 0));
+  tours = computed(() => this.lot().map((x) => x.tour).join(', '));
   membre = computed(() => this.etat().membres.find((m) => m.id === this.c()?.membreId));
   tel = computed(() => this.membre()?.tel.replace(/\D/g, '') ?? '');
   telIntl = computed(() => (this.tel().length === 8 ? '226' + this.tel() : this.tel()));
