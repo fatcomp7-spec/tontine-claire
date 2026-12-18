@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { messageErreur } from '../../services/api.service';
 import { AdminService, Ligne } from '../../services/admin.service';
-import { AdminNav, D, DH, F, ROLES } from './outils';
+import { AdminNav, D, DH, F, N, ROLES, T } from './outils';
 
 @Component({
   selector: 'app-admin-utilisateurs',
@@ -23,7 +23,7 @@ import { AdminNav, D, DH, F, ROLES } from './outils';
     <div class="carte"><ul class="liste">
       @for (u of lignes(); track u.id) {
         <li><a [routerLink]="['/admin/utilisateurs', u.id]"><strong>{{ u.nom }}</strong><br>
-          <span class="discret">{{ u.telephone }} · {{ ROLES[u.role] }} · {{ u.nbTontines }} tontine(s) · dernière connexion {{ D(u.derniereConnexion) }}</span></a>
+          <span class="discret">{{ T(u.telephone) }} · {{ ROLES[u.role] }} · {{ N(u.nbTontines, 'groupe') }} · dernière connexion {{ D(u.derniereConnexion) }}</span></a>
           @if (u.statut === 'suspendu') { <span class="badge ko">Suspendu</span> } @else { <span class="badge ok">Actif</span> }</li>
       } @empty { <li class="discret">Aucun compte.</li> }
     </ul></div>
@@ -31,7 +31,7 @@ import { AdminNav, D, DH, F, ROLES } from './outils';
 })
 export class AdminUtilisateurs {
   admin = inject(AdminService);
-  ROLES = ROLES; D = D;
+  ROLES = ROLES; D = D; T = T; N = N;
   roles = Object.entries(ROLES);
   q = ''; role = ''; statut = '';
   lignes = signal<Ligne[]>([]);
@@ -54,7 +54,7 @@ export class AdminUtilisateurs {
     @if (u(); as u) {
       <h1>{{ u.nom }}</h1>
       <div class="carte">
-        <div>📞 {{ u.telephone }}</div>
+        <div><span aria-hidden="true">📞</span> {{ T(u.telephone) }}</div>
         <div>Rôle : <strong>{{ ROLES[u.role] }}</strong> · Statut :
           @if (u.statut === 'suspendu') { <span class="badge ko">Suspendu</span> } @else { <span class="badge ok">Actif</span> }</div>
         <div class="discret">Créé le {{ D(u.creeLe) }} · dernière connexion {{ DH(u.derniereConnexion) }}</div>
@@ -78,7 +78,7 @@ export class AdminUtilisateurs {
       }
       <h2>Tontines gérées ({{ u.tontines.length }})</h2>
       <div class="carte"><ul class="liste">
-        @for (t of u.tontines; track t.id) { <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><span>{{ t.nbMembres }} membres · {{ F(t.totalCotise) }}</span></li> }
+        @for (t of u.tontines; track t.id) { <li><a [routerLink]="['/admin/tontines', t.id]">{{ t.nom }}</a><span>{{ N(t.nbMembres, 'membre') }} · {{ F(t.totalCotise) }}</span></li> }
         @empty { <li class="discret">Aucune.</li> }
       </ul></div>
     }
@@ -87,7 +87,7 @@ export class AdminUtilisateurs {
 export class AdminUtilisateur {
   private admin = inject(AdminService);
   id = input.required<string>();
-  ROLES = ROLES; D = D; DH = DH; F = F;
+  ROLES = ROLES; D = D; DH = DH; F = F; T = T; N = N;
   roles = Object.entries(ROLES);
   superAdmin = this.admin.estSuperAdmin();
   u = signal<Ligne | null>(null);

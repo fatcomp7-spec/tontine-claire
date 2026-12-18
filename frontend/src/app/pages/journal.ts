@@ -1,7 +1,8 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { dateFr, libelle } from '../domaine/tontine';
+import { dateFr, libelle, nomMembre } from '../domaine/tontine';
+import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -35,6 +36,7 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class Journal {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
   gid = input.required<string>();
   annulation = signal<string | null>(null);
   motif = '';
@@ -43,7 +45,7 @@ export class Journal {
     this.service.version();
     const journal = this.service.journal(this.gid());
     const etat = this.service.etat(this.gid());
-    const nom = (id: string) => etat.membres.find((m) => m.id === id)?.nom ?? '?';
+    const nom = nomMembre(etat);
     return [...journal].reverse().map((e) => {
       const c = e.type === 'cotisation' ? etat.cotisations.find((x) => x.id === e.cotisationId) : undefined;
       return { id: e.id, quand: `${dateFr(e.date)} ${e.date.slice(11, 16)}`, texte: libelle(e, nom),
@@ -53,6 +55,7 @@ export class Journal {
 
   annuler(cotisationId: string) {
     this.service.ajouter(this.gid(), { type: 'cotisation_annulee', cotisationId, motif: this.motif.trim() });
+    this.avis.montrer('Cotisation annulée. L\'annulation reste visible.');
     this.annulation.set(null);
   }
 }

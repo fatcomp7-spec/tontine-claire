@@ -47,3 +47,54 @@ describe('coopérative agricole', () => {
     expect(t).toContain('78 325 F');
   });
 });
+
+describe('coopérative : stock, ventes, avances, campagnes', () => {
+  it('stock, vente avec marge et contrôle du stock', () => {
+    const j = [...coop(), ev({ type: 'vente', venteId: 'v1', acheteur: 'SOFITEX', produit: 'Sésame', poidsKg: 100, prixKg: 800, mode: 'especes', ref: '' })];
+    const e = C.etatCooperative(j)!;
+    expect(C.stocks(e)[0]).toEqual({ produit: 'Sésame', collecteKg: 120.5, venduKg: 100, stockKg: 20.5, prixMoyenAchat: 650 });
+    const v = C.ventesAvecMarge(e);
+    expect(v.total).toBe(80000);
+    expect(v.marge).toBe(15000);
+    expect(C.verifierVente(e, { acheteur: 'X', produit: 'Sésame', poidsKg: 30, prixKg: 800, mode: 'especes', ref: '' }))
+      .toContain("Il n'y a que 20,5 kg de Sésame en stock.");
+  });
+
+  it("une avance est déduite de ce que la coopérative doit", () => {
+    const e = C.etatCooperative([...coop(), ev({ type: 'avance_producteur', avanceId: 'a1', producteurId: 'p2', montant: 20000, motif: 'Engrais', mode: 'especes', ref: '' })])!;
+    expect(C.compteProducteur(e, 'p2')).toMatchObject({ du: 16000, avance: 20000, reste: -4000 });
+    expect(C.resumeCoop(e).producteursAPayer).toBe(1);
+    expect(C.texteReleveProducteur(e, C.compteProducteur(e, 'p2')!)).toContain('Avance a rembourser: 4 000 F');
+    expect(C.verifierAvance(e, 'p2', 1000, '', 'especes', '')).toContain("Indiquez l'objet de l'avance (engrais, semences…).");
+  });
+
+  it('historique des prix, classement, villages, recherche', () => {
+    const e = C.etatCooperative([...coop(), ev({ type: 'prix_fixe', produit: 'Sésame', qualite: 'A', prixKg: 700 }, '2027-02-01T08:00:00Z'),
+      ev({ type: 'membre_ajoute', membreId: 'p3', nom: 'Éric', tel: '', village: 'Sabou' })])!;
+    expect(C.historiquePrix(e, 'Sésame', 'A').map((p) => p.prixKg)).toEqual([650, 700]);
+    expect(C.classementProducteurs(e).map((c) => c.producteur.nom)).toEqual(['Adama', 'Rasmata', 'Éric']);
+    expect(C.parVillage(e)[0]).toMatchObject({ village: 'Sabou', producteurs: 2, kg: 120.5 });
+    expect(C.chercherProducteurs(e, 'eric').map((p) => p.id)).toEqual(['p3']);
+    expect(C.chercherProducteurs(e, 'POA').map((p) => p.id)).toEqual(['p2']);
+  });
+
+  it("objectifs de la campagne en cours", () => {
+    const j = [...coop(), ev({ type: 'objectif_fixe', produit: 'Sésame', kg: 1000 }),
+      ev({ type: 'campagne_ouverte', nom: 'Campagne 2027-2028' }, '2027-03-01T08:00:00Z'),
+      ev({ type: 'objectif_fixe', produit: 'Sésame', kg: 200 }, '2027-03-01T09:00:00Z'),
+      ev({ type: 'collecte', collecteId: 'k3', producteurId: 'p1', produit: 'Sésame', qualite: 'A', poidsKg: 50, prixKg: 700 }, '2027-03-02T08:00:00Z')];
+    const e = C.etatCooperative(j)!;
+    expect(C.campagneEnCours(e)?.nom).toBe('Campagne 2027-2028');
+    expect(C.progressionObjectifs(e)).toEqual([{ produit: 'Sésame', objectif: 200, collecte: 50, pourcent: 25 }]);
+    // Pesée du même jour, mais avant l'ouverture de la campagne : pas comptée.
+    const avant = C.etatCooperative([...j, ev({ type: 'collecte', collecteId: 'k4', producteurId: 'p2', produit: 'Sésame', qualite: 'A', poidsKg: 10, prixKg: 700 }, '2027-03-01T07:00:00Z')])!;
+    expect(C.progressionObjectifs(avant)[0].collecte).toBe(50);
+  });
+
+  it('bon de paiement', () => {
+    const e = C.etatCooperative([...coop(), ev({ type: 'paiement_producteur', paiementId: 'pp1', producteurId: 'p1', montant: 50000, mode: 'orange', ref: 'OM1' })])!;
+    const t = C.texteBonPaiement(e, 'pp1');
+    expect(t).toContain('Adama a recu 50 000 F');
+    expect(t).toContain('Reste du par la cooperative: 28 325 F');
+  });
+});

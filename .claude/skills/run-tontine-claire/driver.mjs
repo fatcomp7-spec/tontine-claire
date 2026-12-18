@@ -7,6 +7,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { creerCompte } from './compte.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4200';
 const out = resolve(process.argv[3] ?? 'shots');
@@ -27,17 +28,16 @@ const shot = async (nom) => { const f = `${out}/${nom}.png`; await page.screensh
 
 try {
   await page.goto(base);
-  await page.getByRole('heading', { name: 'Mes tontines' }).waitFor({ timeout: 60000 });
+  await page.getByRole('heading', { name: /Mes (groupes|tontines)/ }).waitFor({ timeout: 60000 });
   await shot('01-accueil');
 
-  // Account (phone + PIN). Default form mode is "Créer un compte".
-  await page.getByRole('link', { name: /Se connecter \/ créer un compte/ }).click();
-  await page.getByRole('heading', { name: 'Créer un compte' }).waitFor();
-  await page.fill('#nom', 'Trésorier Test');
-  await page.fill('#tel', tel);
-  await page.fill('#pin', pin);
-  await page.getByRole('button', { name: 'Créer mon compte' }).click();
-  await page.getByText('Connecté :').waitFor({ timeout: 20000 });
+  // Creating a group needs an account: without one, « Nouvelle tontine » leads to the account page.
+  await page.getByRole('link', { name: /Nouvelle tontine/ }).click();
+  await page.getByText(/il faut un compte trésorier/).waitFor();
+  await page.getByRole('link', { name: /Retour/ }).click();
+
+  // Account (phone + PIN + SMS code read from the API log).
+  await creerCompte(page, { nom: 'Trésorier Test', tel, pin });
   console.log('account created', tel, 'pin', pin);
 
   // Tontine
@@ -75,6 +75,34 @@ try {
   }, gid);
   console.log('events on server', nb);
   if (nb < 3) throw new Error('events did not reach the API');
+
+  // Cotisation (cash) -> receipt.
+  const groupe = () => page.goto(`${base}/#/g/${gid}`);
+  await page.getByRole('link', { name: /cotisation/i }).click();
+  await page.getByRole('heading', { name: /cotisation/i }).waitFor();
+  await shot('04-cotiser');
+  await page.getByRole('button', { name: /Enregistrer/ }).click();
+  await page.getByRole('heading', { name: /Cotisation enregistrée/ }).waitFor();
+  await shot('05-recu');
+
+  // Every other page reachable from the group page.
+  const pages = [['Tours', '06-tours'], ['Historique', '07-historique'], ['Retards', '08-retards'],
+    ['Caisse', '09-caisse'], ['Règlement', '10-reglement']];
+  for (const [lien, nom] of pages) {
+    await groupe();
+    await page.getByRole('link', { name: new RegExp(lien) }).first().click();
+    await page.locator('h1').waitFor();
+    await shot(nom);
+  }
+  await groupe();
+  await page.getByRole('link', { name: /Membres/ }).click();
+  await page.getByRole('link', { name: /Awa Ouédraogo/ }).click();
+  await page.getByRole('heading', { name: 'Awa Ouédraogo' }).waitFor();
+  await shot('11-releve');
+
+  await page.goto(`${base}/#/`);
+  await page.locator('.titre-carte', { hasText: nomTontine }).waitFor();
+  await shot('12-accueil-avec-tontine');
 
   if (erreurs.length) console.log('console errors:\n  ' + erreurs.join('\n  '));
   console.log('OK');

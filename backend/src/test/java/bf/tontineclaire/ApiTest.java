@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import bf.tontineclaire.auth.EnvoiSms;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,14 +24,17 @@ class ApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcClient db;
+    @Autowired EnvoiSms sms;
 
     private String telephone() { return "7" + String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits())).substring(0, 7); }
     private String gid() { return "g_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
     private String evid() { return "ev_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
 
     private String inscrire(String tel) throws Exception {
+        mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"))
+            .andExpect(status().isOk());
         String r = mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nom\":\"Awa\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}"))
+                .content("{\"nom\":\"Awa\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\",\"otp\":\"" + sms.dernierCode("226" + tel) + "\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return "Bearer " + json.readTree(r).get("jeton").asString();
     }
@@ -59,9 +63,16 @@ class ApiTest {
         mvc.perform(get("/api/groupes/" + g + "/evenements?apresSeq=0").header("Authorization", auth))
             .andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[1].donnees.nom").value("Awa"));
 
-        // Reconnexion sur un nouveau téléphone, numéro écrit autrement.
-        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"telephone\":\"+226 " + tel + "\",\"pin\":\"2580\"}")).andExpect(status().isOk());
+        // Reconnexion sur un nouveau téléphone, numéro écrit autrement : le PIN ne suffit pas, un code SMS est envoyé.
+        String connexion = "{\"telephone\":\"+226 " + tel + "\",\"pin\":\"2580\"";
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(connexion + "}"))
+            .andExpect(status().isAccepted()).andExpect(jsonPath("$.otpRequis").value(true)).andExpect(jsonPath("$.jeton").doesNotExist());
+        String appareil = json.readTree(mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
+                .content(connexion + ",\"otp\":\"" + sms.dernierCode("226" + tel) + "\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("appareil").asString();
+        // Ce téléphone est désormais connu : numéro + PIN suffisent.
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(connexion + ",\"appareil\":\"" + appareil + "\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.jeton").exists());
 
         // Lien de consultation pour les membres.
         String jeton = json.readTree(mvc.perform(get("/api/groupes/" + g + "/lien").header("Authorization", auth))
@@ -110,7 +121,86 @@ class ApiTest {
             .content("{\"nom\":\"X\",\"telephone\":\"" + tel + "\",\"pin\":\"1234\"}")).andExpect(status().isBadRequest());
         inscrire(tel);
         mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"nom\":\"X\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"}")).andExpect(status().isConflict());
+            .content("{\"nom\":\"X\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\",\"otp\":\"000000\"}")).andExpect(status().isConflict());
+        mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void inscriptionExigeLeBonCodeSms() throws Exception {
+        String tel = telephone();
+        String corps = "{\"nom\":\"Awa\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\"";
+        // Sans code demandé, ou sans code du tout : refusé.
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON).content(corps + "}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"otp\":\"123456\"}"))
+            .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"))
+            .andExpect(status().isOk());
+        // Redemander tout de suite : refusé (un SMS par minute).
+        mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"))
+            .andExpect(status().isTooManyRequests());
+        String bon = sms.dernierCode("226" + tel);
+        String faux = bon.equals("111111") ? "222222" : "111111";
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"otp\":\"" + faux + "\"}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"otp\":\"" + bon + "\"}"))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.appareil").exists());
+        // Le code ne sert qu'une fois, et le compte existe désormais.
+        mvc.perform(post("/api/auth/inscription").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"otp\":\"" + bon + "\"}"))
+            .andExpect(status().isConflict());
+        // Aucun code en clair dans la base.
+        assertThat(db.sql("select code_hash from codes_otp where telephone = ?").param("226" + tel).query(String.class).list())
+            .isNotEmpty().noneMatch(h -> h.equals(bon));
+    }
+
+    @Test
+    void codeSmsTombeApresCinqEssaisRates() throws Exception {
+        String tel = telephone(); inscrire(tel);
+        String corps = "{\"telephone\":\"" + tel + "\",\"pin\":\"2580\"";
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(corps + "}")).andExpect(status().isAccepted());
+        String bon = sms.dernierCode("226" + tel);
+        String faux = bon.equals("111111") ? "222222" : "111111";
+        for (int i = 0; i < 5; i++)
+            mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"otp\":\"" + faux + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"otp\":\"" + bon + "\"}"))
+            .andExpect(status().isBadRequest());
+        // Un faux jeton d'appareil ne dispense pas du code.
+        mvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON).content(corps + ",\"appareil\":\"faux\"}"))
+            .andExpect(status().isAccepted());
+    }
+
+    @Test
+    void monCompteNomTelephonesEtDeconnexionPartout() throws Exception {
+        String tel = telephone();
+        mvc.perform(post("/api/auth/otp/inscription").contentType(MediaType.APPLICATION_JSON).content("{\"telephone\":\"" + tel + "\"}"));
+        var r = json.readTree(mvc.perform(post("/api/auth/inscription").header("User-Agent", "Mozilla/5.0 (Linux; Android 14) Chrome/140")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"Awa\",\"telephone\":\"" + tel + "\",\"pin\":\"2580\",\"otp\":\"" + sms.dernierCode("226" + tel) + "\"}"))
+            .andReturn().getResponse().getContentAsString());
+        String ancien = "Bearer " + r.get("jeton").asString();
+        String appareil = r.get("appareil").asString();
+
+        // Changer son nom : nouveau jeton avec le nouveau nom.
+        mvc.perform(put("/api/compte/nom").header("Authorization", ancien).contentType(MediaType.APPLICATION_JSON).content("{\"nom\":\"Awa Ouédraogo\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.utilisateur.nom").value("Awa Ouédraogo"));
+
+        // Liste des téléphones : celui qui demande est marqué.
+        mvc.perform(get("/api/compte/appareils").header("Authorization", ancien).header("X-Appareil", appareil))
+            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].nom").value("Android · Chrome"))
+            .andExpect(jsonPath("$[0].actuel").value(true));
+
+        Thread.sleep(1100); // le jeton coupé doit dater d'une seconde antérieure
+        String nouveau = "Bearer " + json.readTree(mvc.perform(post("/api/compte/deconnecter-partout").header("Authorization", ancien))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("jeton").asString();
+        mvc.perform(get("/api/groupes").header("Authorization", ancien)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/groupes").header("Authorization", nouveau)).andExpect(status().isOk());
+        // L'ancien téléphone a été oublié : seul celui qui a tout coupé reste.
+        String id = json.readTree(mvc.perform(get("/api/compte/appareils").header("Authorization", nouveau))
+            .andExpect(jsonPath("$.length()").value(1)).andReturn().getResponse().getContentAsString()).get(0).get("id").asString();
+        mvc.perform(delete("/api/compte/appareils/" + id).header("Authorization", nouveau)).andExpect(status().isOk());
+        mvc.perform(get("/api/compte/appareils").header("Authorization", nouveau)).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

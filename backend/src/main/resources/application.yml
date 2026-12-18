@@ -14,4 +14,6 @@ app:
   jwt-validite-jours: 30          # long, car le trésorier travaille souvent hors ligne
   cors-origines: ${CORS_ORIGINES:http://localhost:4200}
   super-admin-telephone: ${SUPER_ADMIN_TELEPHONE:}
+  # Envoi des codes SMS. « test » : aucun SMS envoyé, le code est écrit dans le journal du serveur.
+  sms-mode: ${SMS_MODE:test}
 management.endpoints.web.exposure.include: health

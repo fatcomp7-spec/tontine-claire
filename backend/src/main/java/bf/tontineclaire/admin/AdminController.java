@@ -87,7 +87,14 @@ public class AdminController {
 
     // ───────────── Tableau de bord ─────────────
 
-    /** F1-F6 : indicateurs globaux, montants, commissions, activité, retards de saisie. */
+    /** Pesées non annulées, avec leur valeur arrondie au franc comme dans l'application. */
+    private static final String PESEES_VALIDES = """
+        (select c.groupe_id, round((c.donnees->>'poidsKg')::numeric * (c.donnees->>'prixKg')::numeric) as valeur
+         from evenements c where c.type = 'collecte'
+           and not exists (select 1 from evenements a where a.groupe_id = c.groupe_id and a.type = 'collecte_annulee'
+                           and a.donnees->>'collecteId' = c.donnees->>'collecteId')) p""";
+
+    /** F1-F6 : indicateurs globaux, montants, commissions, activité. Tontines et coopératives sont comptées à part. */
     @GetMapping("/tableau-de-bord")
     public Map<String, Object> tableauDeBord() {
         var r = new LinkedHashMap<String, Object>(ligne("""
@@ -95,22 +102,32 @@ public class AdminController {
                    (select count(*) from utilisateurs where role = 'tresorier') as tresoriers,
                    (select count(*) from utilisateurs where statut = 'suspendu') as comptes_suspendus,
                    (select count(*) from utilisateurs where cree_le > now() - interval '30 days') as nouveaux_comptes_30j,
-                   (select count(*) from groupes) as tontines,
-                   (select count(*) from tontines_vue where derniere_activite > now() - interval '30 days') as tontines_actives,
-                   (select count(*) from groupes where statut = 'suspendu') as tontines_suspendues,
-                   (select coalesce(sum(nb_membres), 0) from tontines_vue) as membres,
+                   (select count(*) from tontines_vue where genre = 'tontine') as tontines,
+                   (select count(*) from tontines_vue where genre = 'tontine' and derniere_activite > now() - interval '30 days') as tontines_actives,
+                   (select count(*) from tontines_vue where genre = 'tontine' and statut = 'suspendu') as tontines_suspendues,
+                   (select coalesce(sum(nb_membres), 0) from tontines_vue where genre = 'tontine') as membres,
                    (select count(*) from cotisations_valides) as cotisations,
                    (select coalesce(sum(montant), 0) from cotisations_valides) as total_cotise,
                    (select coalesce(sum(total_verse), 0) from tontines_vue) as total_verse,
                    (select coalesce(sum(total_commissions), 0) from tontines_vue) as total_commissions,
-                   (select count(*) from evenements where type = 'cotisation_annulee') as annulations"""));
+                   (select count(*) from evenements where type = 'cotisation_annulee') as annulations,
+                   (select count(*) from tontines_vue where genre = 'cooperative') as cooperatives,
+                   (select count(*) from tontines_vue where genre = 'cooperative' and derniere_activite > now() - interval '30 days') as cooperatives_actives,
+                   (select count(*) from tontines_vue where genre = 'cooperative' and statut = 'suspendu') as cooperatives_suspendues,
+                   (select coalesce(sum(nb_membres), 0) from tontines_vue where genre = 'cooperative') as producteurs,
+                   (select coalesce(sum(kg_collectes), 0) from tontines_vue where genre = 'cooperative') as kg_collectes,
+                   (select count(*) from pesees_valides) as pesees,
+                   (select coalesce(sum(valeur), 0) from pesees_valides) as valeur_collectes,
+                   (select coalesce(sum((donnees->>'montant')::numeric), 0) from evenements where type = 'paiement_producteur') as paye_producteurs"""
+            .replace("pesees_valides", PESEES_VALIDES)));
         r.put("parMode", liste("select coalesce(mode, '?') as mode, count(*) as nb, sum(montant) as total from cotisations_valides group by mode order by total desc"));
         r.put("activite30j", liste("""
             select to_char(d, 'YYYY-MM-DD') as jour, count(v.id) as cotisations, coalesce(sum(v.montant), 0) as montant
             from generate_series(current_date - 29, current_date, interval '1 day') d
             left join cotisations_valides v on v.date_appareil::date = d::date
             group by d order by d"""));
-        r.put("topTontines", liste("select id, nom, total_cotise, nb_membres from tontines_vue order by total_cotise desc limit 5"));
+        r.put("topTontines", liste("select id, nom, total_cotise, nb_membres from tontines_vue where genre = 'tontine' order by total_cotise desc limit 5"));
+        r.put("topCooperatives", liste("select id, nom, kg_collectes, nb_membres from tontines_vue where genre = 'cooperative' order by kg_collectes desc limit 5"));
         return r;
     }
 
@@ -166,6 +183,8 @@ public class AdminController {
         String tel = (String) ligne("select telephone from utilisateurs where id = ?", id).get("telephone");
         String pin = String.format("%06d", HASARD.nextInt(1_000_000));
         db.sql("update utilisateurs set pin_hash = ?, pin_temporaire = true where id = ?").params(encodeur.encode(pin), id).update();
+        // Les téléphones déjà vérifiés sont oubliés : la prochaine connexion redemandera un code SMS.
+        db.sql("delete from appareils where utilisateur = ?").param(id).update();
         protection.succes(tel);
         audit.noter(moi(a), "pin_reinitialise", id.toString(), Map.of());
         return m("pinTemporaire", pin, "message", "Donnez ce code à la personne. Elle devra le changer à sa prochaine connexion.");

@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { fcfa } from '../domaine/tontine';
+import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
 @Component({
@@ -28,6 +29,7 @@ import { GroupesService } from '../services/groupes.service';
 })
 export class Reglement {
   private service = inject(GroupesService);
+  private avis = inject(AvisService);
   private router = inject(Router);
   gid = input.required<string>();
   fcfa = fcfa;
@@ -39,6 +41,7 @@ export class Reglement {
   enregistrer() {
     this.service.ajouter(this.gid(), { type: 'reglement_fixe', delaiGraceJours: Math.max(0, Number(this.grace) || 0),
       penalite: Math.max(0, Number(this.penalite) || 0), texte: this.texte.trim() });
+    this.avis.montrer('Règlement enregistré');
     this.router.navigate(['/g', this.gid()]);
   }
 }

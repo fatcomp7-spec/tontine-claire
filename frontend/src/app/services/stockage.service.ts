@@ -1,5 +1,10 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
 import { Evenement } from '../domaine/tontine';
+
+/** Un compte est obligatoire pour créer un groupe : sans session, on passe d'abord par la page de connexion. */
+export const compteGuard: CanActivateFn = (_r, etat) =>
+  inject(StockageService).session() ? true : inject(Router).createUrlTree(['/compte'], { queryParams: { suite: etat.url } });
 
 export interface Session { jeton: string; utilisateur: { id: string; nom: string; telephone: string; role: 'tresorier' | 'admin' | 'super_admin'; doitChangerPin: boolean } }
 
@@ -62,6 +67,10 @@ export class StockageService {
 
   session(): Session | null { return this.lire<Session | null>('tc:session', null); }
   enregistrerSession(s: Session | null) { s ? this.ecrire('tc:session', s) : (localStorage.removeItem('tc:session'), this.version.update((n) => n + 1)); }
+
+  /** Jeton remis par le serveur quand ce téléphone a été vérifié par SMS : gardé même après déconnexion. */
+  appareil(): string | null { return this.lire<string | null>('tc:appareil', null); }
+  garderAppareil(jeton: string) { this.ecrire('tc:appareil', jeton); }
 
   jetonLien(gid: string): string | null { return this.lire<Record<string, string>>('tc:liens', {})[gid] ?? null; }
   garderJetonLien(gid: string, jeton: string) {
