@@ -118,6 +118,16 @@ export function verifierPretEpargne(e: EtatEpargne, s: { membreId: string; monta
   return pb;
 }
 
+/** Contrôles avant d'enregistrer le remboursement d'un prêt du groupe d'épargne. */
+export function verifierRemboursementEpargne(e: EtatEpargne, pretId: string, montant: number): string[] {
+  const pb: string[] = [];
+  const p = e.prets.find((x) => x.id === pretId);
+  if (!p) pb.push('Prêt introuvable.');
+  if (!(montant > 0)) pb.push('Le montant doit être positif.');
+  else if (p && montant > p.reste) pb.push(`Le reste à rembourser est de ${fcfa(p.reste)}.`);
+  return pb;
+}
+
 export interface SaisieReunion { membreId: string; present: boolean; parts: number; fondsSocial: boolean }
 
 export function verifierReunion(e: EtatEpargne, lignes: SaisieReunion[]): string[] {

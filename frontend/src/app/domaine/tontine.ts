@@ -364,6 +364,11 @@ export function texteReleve(etat: Etat, r: Releve, lien?: string): string {
 
 export interface SaisieCotisation { membreId: string; tour: number; montant: number; mode: Mode; ref: string; note?: string; lot?: string }
 
+/** Forme comparable d'une référence Mobile Money : « PP26.1530-A1 » et « pp261530a1 » sont la même. */
+export function cleRef(ref: string): string {
+  return ref.toUpperCase().replace(/[\s.\-]/g, '');
+}
+
 /** Contrôles avant d'enregistrer une cotisation. Renvoie une liste de messages (vide = OK). */
 export function verifierCotisation(etat: Etat, s: SaisieCotisation): string[] {
   const pb: string[] = [];
@@ -373,10 +378,25 @@ export function verifierCotisation(etat: Etat, s: SaisieCotisation): string[] {
   if (!(s.montant > 0)) pb.push('Le montant doit être positif.');
   if (!MODES[s.mode]) pb.push('Choisissez un mode de paiement.');
   if ((s.mode === 'orange' || s.mode === 'moov') && !s.ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
-  if (s.ref && valides.some((c) => c.ref && c.ref.trim().toUpperCase() === s.ref.trim().toUpperCase() && !(s.lot && c.lot === s.lot)))
+  if (s.ref.trim() && valides.some((c) => c.ref && cleRef(c.ref) === cleRef(s.ref) && !(s.lot && c.lot === s.lot)))
     pb.push('Cette référence Mobile Money est déjà enregistrée.');
   if (valides.some((c) => c.membreId === s.membreId && c.tour === s.tour)) pb.push('Ce membre a déjà cotisé pour ce tour.');
   return pb;
+}
+
+/**
+ * Fusionne un journal importé dans le journal local : on garde tout, sans doublon, dans l'ordre des dates.
+ * Sert à restaurer une copie de sécurité sans effacer ce qui est déjà sur le téléphone.
+ */
+export function fusionnerJournaux(existant: readonly Evenement[], importe: readonly Evenement[]): Evenement[] {
+  const vus = new Set(existant.map((e) => e.id));
+  const tous = [...existant];
+  for (const e of importe) {
+    if (!vus.has(e.id)) { vus.add(e.id); tous.push(e); }
+  }
+  return tous.map((e, i) => ({ e, i }))
+    .sort((a, b) => (a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : a.i - b.i))
+    .map((x) => x.e);
 }
 
 /** Libellé lisible d'un événement, pour l'historique. */

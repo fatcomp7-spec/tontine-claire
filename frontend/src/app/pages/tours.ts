@@ -42,7 +42,8 @@ import { GroupesService } from '../services/groupes.service';
             @if (t.commissionPrevue) {
               <p class="carte-info">Collecte {{ fcfa(t.collecte) }} − commission {{ fcfa(t.commissionPrevue) }} = <strong>{{ fcfa(t.collecte - t.commissionPrevue) }}</strong> pour {{ t.beneficiaire.nom }}</p>
             }
-            <button type="submit" [disabled]="mode !== 'especes' && !ref.trim()">✅ Confirmer le versement de {{ fcfa(t.collecte - t.commissionPrevue) }}</button>
+            @if (t.collecte <= 0) { <p class="carte-info">Aucune cotisation reçue pour ce tour : le versement n'est pas encore possible.</p> }
+            <button type="submit" [disabled]="t.collecte <= 0 || (mode !== 'especes' && !ref.trim())">✅ Confirmer le versement de {{ fcfa(t.collecte - t.commissionPrevue) }}</button>
             <button type="button" class="secondaire" (click)="ouvert.set(null)">Annuler</button>
           </form>
         } @else {
@@ -123,6 +124,7 @@ export class Tours {
   ouvrir(n: number) { this.ouvert.set(n); this.mode = 'especes'; this.ref = ''; }
 
   verser(t: Tour) {
+    if (t.collecte <= 0) { this.avis.montrer('Aucune cotisation reçue pour ce tour'); return; }
     this.service.ajouter(this.gid(), { type: 'tour_verse', tour: t.numero, montant: t.collecte, commission: t.commissionPrevue, mode: this.mode,
       ref: this.mode === 'especes' ? '' : this.ref.trim() });
     this.ouvert.set(null);

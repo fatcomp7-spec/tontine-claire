@@ -2,7 +2,8 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MODES, Mode, Pret, aujourdhui, dateFr, fcfa, nouvelId } from '../domaine/tontine';
-import { pretsEnCours, soldeCaisse, verifierPret } from '../domaine/regles';
+import { pretsEnCours, soldeCaisse, verifierPret, verifierRemboursement } from '../domaine/regles';
+import { refDejaUtilisee } from '../domaine/confiance';
 import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
@@ -30,6 +31,7 @@ import { GroupesService } from '../services/groupes.service';
             <label for="rm">Montant remboursé</label><input id="rm" name="m" type="number" inputmode="numeric" [(ngModel)]="rMontant">
             <fieldset><legend>Comment ?</legend><div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="rmode" [value]="m[0]" [(ngModel)]="rMode"> {{ m[1] }}</label> }</div></fieldset>
             @if (rMode !== 'especes') { <label for="rref">Référence</label><input id="rref" name="rref" [(ngModel)]="rRef"> }
+            @if (rembErreur().length) { <div class="erreurs" role="alert">@for (e of rembErreur(); track e) { <div>{{ e }}</div> }</div> }
             <button type="submit" [disabled]="!(rMontant > 0) || rMontant > p.reste || (rMode !== 'especes' && !rRef.trim())">✅ Enregistrer le remboursement</button>
             <button type="button" class="secondaire" (click)="rembOuvert.set(null)">Annuler</button>
           </form>
@@ -84,6 +86,7 @@ export class Caisse {
   encours = computed(() => pretsEnCours(this.etat()));
   mouvements = computed(() => [...this.etat().caisse].reverse());
   erreurs = signal<string[]>([]);
+  rembErreur = signal<string[]>([]);
   rembOuvert = signal<string | null>(null);
   nom = (id: string) => this.etat().membres.find((m) => m.id === id)?.nom ?? '?';
 
@@ -93,19 +96,33 @@ export class Caisse {
 
   ngOnInit() { this.pMembre = this.etat().membres[0]?.id ?? ''; }
 
+  private refErreur(ref: string): string | null {
+    const deja = refDejaUtilisee(this.service.journal(this.gid()), ref);
+    return deja ? deja + ' Une même transaction ne peut pas compter deux fois.' : null;
+  }
   preter() {
     const s = { membreId: this.pMembre, montant: Number(this.pMontant), taux: Number(this.pTaux) || 0, echeance: this.pEcheance };
+    const ref = this.pMode === 'especes' ? '' : this.pRef.trim();
     const pb = verifierPret(this.etat(), s);
+    if (this.pMode !== 'especes' && !ref) pb.push('Saisissez la référence de la transaction Mobile Money.');
+    const deja = this.refErreur(ref);
+    if (deja) pb.push(deja);
     this.erreurs.set(pb);
     if (pb.length) return;
-    this.service.ajouter(this.gid(), { type: 'pret_accorde', pretId: nouvelId('pr'), ...s, mode: this.pMode, ref: this.pMode === 'especes' ? '' : this.pRef.trim() });
+    this.service.ajouter(this.gid(), { type: 'pret_accorde', pretId: nouvelId('pr'), ...s, mode: this.pMode, ref });
     this.avis.montrer(`Prêt de ${fcfa(s.montant)} à ${this.nom(s.membreId)} enregistré`);
     this.pMontant = 0; this.pTaux = 0; this.pEcheance = ''; this.pRef = '';
   }
-  ouvrirRemb(p: Pret) { this.rembOuvert.set(p.id); this.rMontant = p.reste; this.rMode = 'especes'; this.rRef = ''; }
+  ouvrirRemb(p: Pret) { this.rembOuvert.set(p.id); this.rMontant = p.reste; this.rMode = 'especes'; this.rRef = ''; this.rembErreur.set([]); }
   rembourser(p: Pret) {
+    const ref = this.rMode === 'especes' ? '' : this.rRef.trim();
+    const pb = verifierRemboursement(this.etat(), p.id, Number(this.rMontant), this.rMode, ref);
+    const deja = this.refErreur(ref);
+    if (deja) pb.push(deja);
+    this.rembErreur.set(pb);
+    if (pb.length) return;
     this.service.ajouter(this.gid(), { type: 'remboursement', remboursementId: nouvelId('r'), pretId: p.id, montant: Number(this.rMontant),
-      mode: this.rMode, ref: this.rMode === 'especes' ? '' : this.rRef.trim() });
+      mode: this.rMode, ref });
     this.rembOuvert.set(null);
     this.avis.montrer('Remboursement enregistré');
   }

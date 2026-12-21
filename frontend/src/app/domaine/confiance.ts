@@ -1,6 +1,6 @@
 // Outils de confiance : lecture du SMS Mobile Money, références déjà utilisées,
 // vérification d'un reçu par son numéro, contrôle de caisse.
-import { Etat, Evenement, Mode, cotisationsValides, fcfa } from './tontine';
+import { Etat, Evenement, Mode, cleRef, cotisationsValides, fcfa } from './tontine';
 import { soldeCaisse } from './regles';
 import { EtatEpargne, solde } from './epargne';
 
@@ -32,17 +32,16 @@ export function lireSms(texte: string): LectureSms {
   return r;
 }
 
-const cle = (ref: string) => ref.toUpperCase().replace(/[\s.\-]/g, '');
-
 /** Si cette référence Mobile Money a déjà servi dans le groupe, dit pour quoi. */
 export function refDejaUtilisee(journal: readonly Evenement[], ref: string): string | null {
   if (!ref.trim()) return null;
-  const k = cle(ref);
+  const k = cleRef(ref);
   const annulees = new Set(journal.filter((e) => e.type === 'cotisation_annulee').map((e) => (e as { cotisationId: string }).cotisationId));
   for (const e of journal) {
-    if (!('ref' in e) || !e.ref || cle(e.ref) !== k) continue;
+    if (!('ref' in e) || !e.ref || cleRef(e.ref) !== k) continue;
     if (e.type === 'cotisation' && annulees.has(e.cotisationId)) continue;
-    return `Cette référence a déjà été enregistrée le ${new Date(e.date).toLocaleDateString('fr-FR')} (${e.type.replace('_', ' ')}, ${fcfa((e as { montant: number }).montant)}).`;
+    const montant = e.type === 'vente' ? Math.round(e.poidsKg * e.prixKg) : ((e as { montant?: number }).montant ?? 0);
+    return `Cette référence a déjà été enregistrée le ${new Date(e.date).toLocaleDateString('fr-FR')} (${e.type.replace('_', ' ')}, ${fcfa(montant)}).`;
   }
   return null;
 }

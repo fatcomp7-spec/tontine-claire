@@ -105,7 +105,7 @@ export class Compte {
   private async terminer(s: Session, appareil: string | null) {
     if (appareil) this.stockage.garderAppareil(appareil);
     this.stockage.enregistrerSession(s);
-    await this.groupes.recupererDepuisServeur();
+    try { await this.groupes.recupererDepuisServeur(); } catch { /* réseau coupé : les groupes seront récupérés à la prochaine synchronisation */ }
     const suite = this.suite();
     this.router.navigateByUrl(s.utilisateur.doitChangerPin ? '/compte/pin' : suite && suite.startsWith('/') && !suite.startsWith('//') ? suite : '/');
   }

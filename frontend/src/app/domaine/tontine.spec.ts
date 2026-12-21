@@ -153,4 +153,17 @@ describe('tontine au quotidien', () => {
     expect(T.echeancesProches(e, '2027-01-30').map((t) => t.numero)).toEqual([1]);
     expect(T.echeancesProches(e, '2027-01-28')).toEqual([]);
   });
+
+  it('référence Mobile Money : même forme avec ou sans séparateurs', () => {
+    const e = T.etatGroupe([...groupeDemo(), cot('c1', 'a', 1, 'orange', 'PP26.1530-A1')]);
+    expect(T.verifierCotisation(e, { membreId: 'b', tour: 1, montant: 5000, mode: 'orange', ref: 'pp261530a1' }))
+      .toContain('Cette référence Mobile Money est déjà enregistrée.');
+  });
+
+  it('fusion des journaux : garde tout, sans doublon, dans l’ordre des dates', () => {
+    const local = [{ ...ev('b', { type: 'membre_ajoute', membreId: 'b', nom: 'Boukary', tel: '' }), date: '2027-01-02T00:00:00Z' }];
+    const importe = [{ ...ev('a', { type: 'membre_ajoute', membreId: 'a', nom: 'Awa', tel: '' }), date: '2027-01-01T00:00:00Z' }, local[0]];
+    expect(T.fusionnerJournaux(local, importe).map((e) => e.id)).toEqual(['ev_a', 'ev_b']);
+    expect(T.fusionnerJournaux([], importe).length).toBe(2);
+  });
 });

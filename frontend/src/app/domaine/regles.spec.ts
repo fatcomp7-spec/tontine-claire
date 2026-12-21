@@ -64,4 +64,17 @@ describe('caisse et prêts', () => {
     const e = T.etatGroupe([...base(), cot('c1abcdefgh', 'a', 1, '2027-01-10T09:00:00Z')]);
     expect(R.texteRecu(e, 'c1abcdefgh')).toContain('Awa a verse 5 000 F pour le tour 1');
   });
+  it('contrôles avant un remboursement et un encaissement de pénalité', () => {
+    const e = T.etatGroupe([...avecCaisse(),
+      ev({ type: 'pret_accorde', pretId: 'p', membreId: 'a', montant: 10000, taux: 10, echeance: '2027-03-01', mode: 'especes', ref: '' })]);
+    expect(R.verifierRemboursement(e, 'p', 0)).toContain('Le montant doit être positif.');
+    expect(R.verifierRemboursement(e, 'p', 12000)).toContain('Le reste à rembourser est de 11 000 F.');
+    expect(R.verifierRemboursement(e, 'p', 5000, 'orange', '')).toContain('Saisissez la référence de la transaction Mobile Money.');
+    expect(R.verifierRemboursement(e, 'inconnu', 5000)).toContain('Prêt introuvable.');
+    expect(R.verifierRemboursement(e, 'p', 5000, 'orange', 'OM1')).toEqual([]);
+    expect(R.verifierEncaissementPenalite(0, 500, 'especes', '')).toContain('Le montant doit être positif.');
+    expect(R.verifierEncaissementPenalite(600, 500, 'especes', '')).toContain('Le membre ne doit que 500 F de pénalités.');
+    expect(R.verifierEncaissementPenalite(500, 500, 'moov', '')).toContain('Saisissez la référence de la transaction Mobile Money.');
+    expect(R.verifierEncaissementPenalite(500, 500, 'moov', 'MM1')).toEqual([]);
+  });
 });

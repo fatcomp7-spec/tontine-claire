@@ -2,7 +2,8 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MODES, Mode, dateFr, fcfa, nouvelId } from '../domaine/tontine';
-import { LigneRetard, membresEnRetard, texteRappel } from '../domaine/regles';
+import { LigneRetard, membresEnRetard, texteRappel, verifierEncaissementPenalite } from '../domaine/regles';
+import { refDejaUtilisee } from '../domaine/confiance';
 import { AvisService } from '../services/avis.service';
 import { GroupesService } from '../services/groupes.service';
 
@@ -32,6 +33,7 @@ import { GroupesService } from '../services/groupes.service';
               <input id="pen-montant" name="montant" type="number" inputmode="numeric" [(ngModel)]="montant">
               <fieldset><legend>Comment ?</legend><div class="choix">@for (m of modes; track m[0]) { <label><input type="radio" name="mode" [value]="m[0]" [(ngModel)]="mode"> {{ m[1] }}</label> }</div></fieldset>
               @if (mode !== 'especes') { <label for="pen-ref">Référence</label><input id="pen-ref" name="ref" [(ngModel)]="ref"> }
+              @if (erreur().length) { <div class="erreurs" role="alert">@for (e of erreur(); track e) { <div>{{ e }}</div> }</div> }
               <button type="submit" [disabled]="!(montant > 0) || (mode !== 'especes' && !ref.trim())">✅ Enregistrer la pénalité payée</button>
               <button type="button" class="secondaire" (click)="ouvert.set(null)">Annuler</button>
             </form>
@@ -54,15 +56,24 @@ export class Retards {
   etat = computed(() => (this.service.version(), this.service.etat(this.gid())));
   lignes = computed(() => membresEnRetard(this.etat()));
   ouvert = signal<string | null>(null);
+  erreur = signal<string[]>([]);
   montant = 0; mode: Mode = 'especes'; ref = '';
 
   tel(l: LigneRetard) { return l.membre.tel.replace(/\D/g, ''); }
   sms(l: LigneRetard) { return `sms:${this.tel(l)}?body=${encodeURIComponent(texteRappel(this.etat(), l))}`; }
   whatsapp(l: LigneRetard) { const t = this.tel(l); return `https://wa.me/${t.length === 8 ? '226' + t : t}?text=${encodeURIComponent(texteRappel(this.etat(), l))}`; }
-  ouvrir(l: LigneRetard) { this.ouvert.set(l.membre.id); this.montant = l.penalites.reste; this.mode = 'especes'; this.ref = ''; }
+  ouvrir(l: LigneRetard) { this.ouvert.set(l.membre.id); this.montant = l.penalites.reste; this.mode = 'especes'; this.ref = ''; this.erreur.set([]); }
   encaisser(l: LigneRetard) {
+    const ref = this.mode === 'especes' ? '' : this.ref.trim();
+    const pb = verifierEncaissementPenalite(Number(this.montant), l.penalites.reste, this.mode, ref);
+    if (ref) {
+      const deja = refDejaUtilisee(this.service.journal(this.gid()), ref);
+      if (deja) pb.push(deja + ' Une même transaction ne peut pas compter deux fois.');
+    }
+    this.erreur.set(pb);
+    if (pb.length) return;
     this.service.ajouter(this.gid(), { type: 'penalite_payee', penaliteId: nouvelId('p'), membreId: l.membre.id,
-      montant: Number(this.montant), mode: this.mode, ref: this.mode === 'especes' ? '' : this.ref.trim() });
+      montant: Number(this.montant), mode: this.mode, ref });
     this.ouvert.set(null);
     this.avis.montrer('Pénalité payée enregistrée');
   }

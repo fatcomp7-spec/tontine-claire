@@ -182,7 +182,9 @@ public class AdminController {
     public Map<String, Object> reinitialiserPin(Authentication a, @PathVariable UUID id) {
         String tel = (String) ligne("select telephone from utilisateurs where id = ?", id).get("telephone");
         String pin = String.format("%06d", HASARD.nextInt(1_000_000));
-        db.sql("update utilisateurs set pin_hash = ?, pin_temporaire = true where id = ?").params(encodeur.encode(pin), id).update();
+        // Les connexions en cours sont coupées : un code oublié peut aussi vouloir dire un compte piraté.
+        db.sql("update utilisateurs set pin_hash = ?, pin_temporaire = true, jetons_valides_depuis = date_trunc('second', now()) where id = ?")
+            .params(encodeur.encode(pin), id).update();
         // Les téléphones déjà vérifiés sont oubliés : la prochaine connexion redemandera un code SMS.
         db.sql("delete from appareils where utilisateur = ?").param(id).update();
         protection.succes(tel);

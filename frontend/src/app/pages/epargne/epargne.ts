@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MODES, Mode, aujourdhui, dateFr, fcfa, libelle, nouvelId } from '../../domaine/tontine';
 import {
   PretEpargne, SaisieReunion, actifTotal, etatEpargne, pretsEnCoursEpargne, proposerPartage, solde, texteSituation,
-  totalParts, valeurPartActuelle, verifierPretEpargne, verifierReunion,
+  totalParts, valeurPartActuelle, verifierPretEpargne, verifierRemboursementEpargne, verifierReunion,
 } from '../../domaine/epargne';
 import { presence } from '../../domaine/reunions';
 import { messageErreur } from '../../services/api.service';
@@ -178,9 +178,10 @@ export class EpMembres extends PageEpargne {
         @if (rembOuvert() === p.id) {
           <form (ngSubmit)="rembourser(p)">
             <input name="rm" type="number" inputmode="numeric" [(ngModel)]="rMontant">
+            @if (rembErreur().length) { <div class="erreurs" role="alert">@for (x of rembErreur(); track x) { <div>{{ x }}</div> }</div> }
             <button type="submit" [disabled]="!(rMontant > 0) || rMontant > p.reste">✅ Enregistrer</button>
           </form>
-        } @else { <button class="secondaire" (click)="rembOuvert.set(p.id); rMontant = p.reste">💵 Remboursement</button> }
+        } @else { <button class="secondaire" (click)="rembOuvert.set(p.id); rMontant = p.reste; rembErreur.set([])">💵 Remboursement</button> }
       </div>
     } @empty { <p class="discret">Aucun prêt en cours.</p> }
     <h2>Nouveau prêt</h2>
@@ -206,6 +207,7 @@ export class EpPrets extends PageEpargne {
   caisse = computed(() => solde(this.e().caisse));
   encours = computed(() => pretsEnCoursEpargne(this.e()));
   erreurs = signal<string[]>([]);
+  rembErreur = signal<string[]>([]);
   rembOuvert = signal<string | null>(null);
   membreId = ''; montant = 0; echeance = ''; rMontant = 0; amMembre = ''; amMontant = 0; amMotif = '';
   ngOnInit() { this.membreId = this.amMembre = this.e().membres[0]?.id ?? ''; }
@@ -218,6 +220,9 @@ export class EpPrets extends PageEpargne {
     this.montant = 0;
   }
   rembourser(p: PretEpargne) {
+    const pb = verifierRemboursementEpargne(this.e(), p.id, Number(this.rMontant));
+    this.rembErreur.set(pb);
+    if (pb.length) return;
     this.service.ajouter(this.gid(), { type: 'remboursement', remboursementId: nouvelId('r'), pretId: p.id, montant: Number(this.rMontant), mode: 'especes', ref: '' });
     this.rembOuvert.set(null);
   }

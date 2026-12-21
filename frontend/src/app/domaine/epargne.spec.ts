@@ -66,4 +66,12 @@ describe("groupe d'épargne (AVEC)", () => {
     expect(reunions(avec()).map((r) => r.jour)).toEqual(['2027-01-12', '2027-01-05']);
     expect(presence(avec(), ['a', 'b'])).toEqual({ a: 1, b: 0.5 });
   });
+  it('contrôles avant un remboursement de prêt', () => {
+    const e = E.etatEpargne([...avec(),
+      ev({ type: 'pret_accorde', pretId: 'p', membreId: 'b', montant: 2000, taux: 10, echeance: '2027-03-01', mode: 'especes', ref: '' })])!;
+    expect(E.verifierRemboursementEpargne(e, 'p', 0)).toContain('Le montant doit être positif.');
+    expect(E.verifierRemboursementEpargne(e, 'p', 3000)).toContain('Le reste à rembourser est de 2 200 F.');
+    expect(E.verifierRemboursementEpargne(e, 'inconnu', 500)).toContain('Prêt introuvable.');
+    expect(E.verifierRemboursementEpargne(e, 'p', 500)).toEqual([]);
+  });
 });

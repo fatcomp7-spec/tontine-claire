@@ -1,5 +1,5 @@
 // Pénalités de retard, prêts internes et caisse du groupe : calculés à partir de l'état.
-import { Etat, Membre, Pret, ajouterJours, aujourdhui, calendrier, cotisationsValides, dateFr, fcfa } from './tontine';
+import { Etat, Membre, Mode, Pret, ajouterJours, aujourdhui, calendrier, cotisationsValides, dateFr, fcfa } from './tontine';
 
 export interface Retard {
   tour: number; dateTour: string; dateLimite: string;
@@ -84,6 +84,26 @@ export function texteRecu(etat: Etat, cotisationId: string): string {
     `le ${dateFr(c.date)} (${modes[c.mode]}${c.ref ? ' ' + c.ref : ''})`,
     `N° ${c.id.slice(-8).toUpperCase()} (verifiable avec le lien du groupe)`,
   ].join('\n');
+}
+
+/** Contrôles avant d'enregistrer le remboursement d'un prêt. */
+export function verifierRemboursement(etat: Etat, pretId: string, montant: number, mode: Mode = 'especes', ref = ''): string[] {
+  const pb: string[] = [];
+  const p = etat.prets.find((x) => x.id === pretId);
+  if (!p) pb.push('Prêt introuvable.');
+  if (!(montant > 0)) pb.push('Le montant doit être positif.');
+  else if (p && montant > p.reste) pb.push(`Le reste à rembourser est de ${fcfa(p.reste)}.`);
+  if ((mode === 'orange' || mode === 'moov') && !ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
+  return pb;
+}
+
+/** Contrôles avant d'encaisser une pénalité de retard. */
+export function verifierEncaissementPenalite(montant: number, reste: number, mode: Mode, ref: string): string[] {
+  const pb: string[] = [];
+  if (!(montant > 0)) pb.push('Le montant doit être positif.');
+  else if (montant > reste) pb.push(`Le membre ne doit que ${fcfa(reste)} de pénalités.`);
+  if ((mode === 'orange' || mode === 'moov') && !ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
+  return pb;
 }
 
 export function verifierPret(etat: Etat, s: { membreId: string; montant: number; taux: number; echeance: string }, jour = aujourdhui()): string[] {

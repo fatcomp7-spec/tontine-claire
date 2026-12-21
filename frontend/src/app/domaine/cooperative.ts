@@ -1,6 +1,6 @@
 // Coopérative agricole : collecte (pesée), prix au kg, dettes et paiements aux producteurs.
 // Même principe que la tontine : on rejoue le journal, rien ne s'efface.
-import { Evenement, MODES, Membre, Mode, Qualite, dateFr, fcfa, kg, sansAccent } from './tontine';
+import { Evenement, MODES, Membre, Mode, Qualite, cleRef, dateFr, fcfa, kg, sansAccent } from './tontine';
 
 export const QUALITES: Record<Qualite, string> = { A: 'Qualité A (supérieure)', B: 'Qualité B (moyenne)', C: 'Qualité C (inférieure)' };
 
@@ -139,6 +139,13 @@ export function verifierCollecte(e: EtatCoop, s: SaisieCollecte): string[] {
   return pb;
 }
 
+/** Une référence Mobile Money déjà utilisée dans la coopérative (paiement, avance ou vente). */
+function refCoopUtilisee(e: EtatCoop, ref: string): boolean {
+  const k = cleRef(ref);
+  if (!k) return false;
+  return [...e.paiements, ...e.avances, ...e.ventes].some((x) => cleRef(x.ref) === k);
+}
+
 export function verifierPaiement(e: EtatCoop, producteurId: string, montant: number, mode: Mode, ref: string): string[] {
   const pb: string[] = [];
   const c = compteProducteur(e, producteurId);
@@ -146,7 +153,7 @@ export function verifierPaiement(e: EtatCoop, producteurId: string, montant: num
   else if (montant > c.reste) pb.push(`La coopérative ne doit que ${fcfa(c.reste)} à ce producteur.`);
   if (!(montant > 0)) pb.push('Le montant doit être positif.');
   if ((mode === 'orange' || mode === 'moov') && !ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
-  if (ref.trim() && e.paiements.some((p) => p.ref.trim().toUpperCase() === ref.trim().toUpperCase())) pb.push('Cette référence est déjà enregistrée.');
+  if (ref.trim() && refCoopUtilisee(e, ref)) pb.push('Cette référence est déjà enregistrée.');
   return pb;
 }
 
@@ -210,6 +217,7 @@ export function verifierVente(e: EtatCoop, s: SaisieVente): string[] {
   else if (stock && s.poidsKg > stock.stockKg) pb.push(`Il n'y a que ${kg(stock.stockKg)} de ${s.produit} en stock.`);
   if (!(s.prixKg > 0)) pb.push('Le prix au kg doit être positif.');
   if ((s.mode === 'orange' || s.mode === 'moov') && !s.ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
+  if (s.ref.trim() && refCoopUtilisee(e, s.ref)) pb.push('Cette référence est déjà enregistrée.');
   return pb;
 }
 
@@ -219,6 +227,7 @@ export function verifierAvance(e: EtatCoop, producteurId: string, montant: numbe
   if (!(montant > 0)) pb.push('Le montant doit être positif.');
   if (!motif.trim()) pb.push("Indiquez l'objet de l'avance (engrais, semences…).");
   if ((mode === 'orange' || mode === 'moov') && !ref.trim()) pb.push('Saisissez la référence de la transaction Mobile Money.');
+  if (ref.trim() && refCoopUtilisee(e, ref)) pb.push('Cette référence est déjà enregistrée.');
   return pb;
 }
 

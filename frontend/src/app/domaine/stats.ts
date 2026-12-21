@@ -60,8 +60,10 @@ export function statistiques(etat: Etat, jour = aujourdhui()): Statistiques {
 export function csvJournal(etat: Etat): string {
   const nom = nomMembre(etat);
   const champ = (v: string | number) => {
-    const t = String(v);
-    return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    const brut = String(v);
+    // Un texte qui commence par =, +, - ou @ peut être exécuté comme formule par Excel : on le neutralise.
+    const t = typeof v === 'string' && /^[=+\-@\t\r]/.test(brut) ? "'" + brut : brut;
+    return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const lignes: (string | number)[][] = [['Date', 'Opération', 'Membre', 'Tour', 'Montant (F CFA)', 'Mode', 'Référence', 'Note', 'Statut']];
   for (const c of etat.cotisations)
@@ -143,15 +145,16 @@ export function bilanCycle(etat: Etat, jour = aujourdhui()): Bilan {
 }
 
 export interface ResumeGroupes {
-  tontines: number; cooperatives: number; membres: number; collecteMois: number; retards: number;
+  tontines: number; cooperatives: number; epargnes: number; membres: number; collecteMois: number; retards: number;
 }
 
-/** Résumé de toutes les tontines du téléphone, pour l'accueil. */
-export function resumeGroupes(tontines: Etat[], nbCooperatives: number, jour = aujourdhui()): ResumeGroupes {
+/** Résumé de tous les groupes du téléphone, pour l'accueil. */
+export function resumeGroupes(tontines: Etat[], nbCooperatives: number, jour = aujourdhui(), nbEpargnes = 0): ResumeGroupes {
   const mois = jour.slice(0, 7);
   return {
     tontines: tontines.length,
     cooperatives: nbCooperatives,
+    epargnes: nbEpargnes,
     membres: tontines.reduce((s, e) => s + e.membres.length, 0),
     collecteMois: tontines.reduce((s, e) => s + cotisationsValides(e).filter((c) => c.date.startsWith(mois)).reduce((t, c) => t + c.montant, 0), 0),
     retards: tontines.reduce((s, e) => s + membresEnRetard(e, jour).length, 0),

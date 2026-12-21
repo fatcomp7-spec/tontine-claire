@@ -62,8 +62,9 @@ import { MontantsRapides } from './montants-rapides';
         }
         <label for="note">Note (facultatif)</label>
         <input id="note" name="note" [(ngModel)]="note" maxlength="120" placeholder="Ex. : payé par son mari">
+        @if (!toursChoisis().length) { <div class="carte-info">Ce membre a déjà payé tous les tours restants. Choisissez un autre membre ou un autre tour.</div> }
         @if (erreurs().length) { <div class="erreurs" role="alert">@for (e of erreurs(); track e) { <div>{{ e }}</div> }</div> }
-        <button type="submit">✅ Enregistrer</button>
+        <button type="submit" [disabled]="!toursChoisis().length">✅ Enregistrer</button>
       </form>
       <p class="discret">Une cotisation enregistrée ne peut pas être effacée. En cas d'erreur, on l'annule depuis l'historique et l'annulation reste visible.</p>
     }
@@ -127,6 +128,10 @@ export class Cotiser {
 
   enregistrer() {
     const tours = this.toursChoisis();
+    if (!tours.length) {
+      this.erreurs.set(['Ce membre a déjà payé tous les tours restants.']);
+      return;
+    }
     const lot = tours.length > 1 ? nouvelId('l') : undefined;
     const base = { membreId: this.membreId(), montant: Number(this.montant), mode: this.mode,
       ref: this.mode === 'especes' ? '' : this.ref.trim(), ...(this.note.trim() ? { note: this.note.trim() } : {}), ...(lot ? { lot } : {}) };

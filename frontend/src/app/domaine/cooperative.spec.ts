@@ -97,4 +97,18 @@ describe('coopérative : stock, ventes, avances, campagnes', () => {
     expect(t).toContain('Adama a recu 50 000 F');
     expect(t).toContain('Reste du par la cooperative: 28 325 F');
   });
+
+  it('une référence Mobile Money déjà utilisée est refusée partout', () => {
+    const j = [...coop(),
+      ev({ type: 'paiement_producteur', paiementId: 'pp1', producteurId: 'p1', montant: 1000, mode: 'orange', ref: 'OM.1' }),
+      ev({ type: 'avance_producteur', avanceId: 'a1', producteurId: 'p2', montant: 1000, motif: 'Engrais', mode: 'moov', ref: 'MM1' }),
+      ev({ type: 'vente', venteId: 'v1', acheteur: 'Client', produit: 'Karité', poidsKg: 10, prixKg: 300, mode: 'orange', ref: 'VT1' })];
+    const e = C.etatCooperative(j)!;
+    expect(C.verifierVente(e, { acheteur: 'Autre', produit: 'Sésame', poidsKg: 1, prixKg: 800, mode: 'orange', ref: 'om1' }))
+      .toContain('Cette référence est déjà enregistrée.');
+    expect(C.verifierAvance(e, 'p1', 1000, 'Semences', 'moov', 'mm-1'))
+      .toContain('Cette référence est déjà enregistrée.');
+    expect(C.verifierPaiement(e, 'p1', 1000, 'especes', 'vt1'))
+      .toContain('Cette référence est déjà enregistrée.');
+  });
 });

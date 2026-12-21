@@ -43,7 +43,11 @@ export class RappelsService {
   async notifier() {
     if (!this.actifs()) return;
     const jour = aujourdhui();
-    const vus: string[] = JSON.parse(localStorage.getItem('tc:rappels-vus') ?? '[]');
+    let vus: string[] = [];
+    try {
+      const brut = JSON.parse(localStorage.getItem('tc:rappels-vus') ?? '[]');
+      if (Array.isArray(brut)) vus = brut.filter((v): v is string => typeof v === 'string');
+    } catch { vus = []; }
     const nouveaux = this.echeances().filter((e) => !vus.includes(`${e.gid}:${e.numero}:${jour}`));
     for (const e of nouveaux) {
       const titre = `${e.groupe} : tour ${e.numero} ${e.aujourdhui ? "aujourd'hui" : 'demain'}`;

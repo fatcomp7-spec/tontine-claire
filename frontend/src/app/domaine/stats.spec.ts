@@ -37,6 +37,12 @@ describe('statistiques et documents', () => {
     expect(csv).toContain('Tour versé;Awa;1;9500');
   });
 
+  it('export CSV : neutralise les formules Excel dans les textes', () => {
+    const csv = S.csvJournal(T.etatGroupe([...base(), cot('c4', 'a', 1, '2027-01-10T09:00:00Z', { note: '=CMD|calc' })]));
+    expect(csv).toContain("'=CMD|calc");
+    expect(csv).not.toContain(';=CMD|calc');
+  });
+
   it('relevé annuel, attestation et bilan', () => {
     const e = T.etatGroupe(j);
     expect(S.releveAnnuel(e, 'a', 2027)).toMatchObject({ total: 10000, recu: 9500 });
@@ -50,7 +56,7 @@ describe('statistiques et documents', () => {
   });
 
   it("résumé de l'accueil", () => {
-    const r = S.resumeGroupes([T.etatGroupe(j)], 1, '2027-02-20');
-    expect(r).toEqual({ tontines: 1, cooperatives: 1, membres: 2, collecteMois: 5000, retards: 1 });
+    const r = S.resumeGroupes([T.etatGroupe(j)], 1, '2027-02-20', 2);
+    expect(r).toEqual({ tontines: 1, cooperatives: 1, epargnes: 2, membres: 2, collecteMois: 5000, retards: 1 });
   });
 });

@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Evenement } from '../domaine/tontine';
+import { Evenement, fusionnerJournaux } from '../domaine/tontine';
 
 /** Un compte est obligatoire pour créer un groupe : sans session, on passe d'abord par la page de connexion. */
 export const compteGuard: CanActivateFn = (_r, etat) =>
@@ -89,9 +89,26 @@ export class StockageService {
   exporter(): string {
     return JSON.stringify({ groupes: this.groupes() }, null, 2);
   }
+  /**
+   * Restaure une copie de sécurité sans rien effacer : les événements déjà sur ce téléphone restent,
+   * et les groupes ou événements manquants du fichier sont ajoutés (sans doublon, dans l'ordre des dates).
+   */
   importer(texte: string) {
-    const d = JSON.parse(texte);
-    if (!d || typeof d.groupes !== 'object') throw new Error('Fichier non reconnu');
-    this.ecrire('tc:groupes', d.groupes);
+    let d: unknown;
+    try { d = JSON.parse(texte); } catch { throw new Error('Fichier non reconnu'); }
+    const source = d as { groupes?: unknown } | null;
+    if (!source || typeof source !== 'object' || !source.groupes || typeof source.groupes !== 'object' || Array.isArray(source.groupes))
+      throw new Error('Fichier non reconnu');
+    const locaux = this.groupes();
+    for (const [gid, valeur] of Object.entries(source.groupes as Record<string, unknown>)) {
+      const journal = (valeur as { journal?: unknown } | null)?.journal;
+      if (!Array.isArray(journal) || !journal.every((e) =>
+        e && typeof e === 'object' && typeof (e as { id?: unknown }).id === 'string'
+        && typeof (e as { type?: unknown }).type === 'string' && typeof (e as { date?: unknown }).date === 'string'))
+        throw new Error('Fichier non reconnu');
+      const existant = locaux[gid]?.journal ?? [];
+      locaux[gid] = { journal: fusionnerJournaux(existant, journal as Evenement[]) };
+    }
+    this.ecrire('tc:groupes', locaux);
   }
 }

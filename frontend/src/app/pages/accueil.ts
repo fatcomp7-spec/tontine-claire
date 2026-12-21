@@ -16,7 +16,7 @@ import { RappelsService } from '../services/rappels.service';
     <h1>Mes groupes</h1>
     @if (resume(); as r) {
       <div class="carte resume" aria-label="Résumé de tous mes groupes">
-        <div><strong>{{ r.tontines + r.cooperatives }}</strong><span>groupe{{ r.tontines + r.cooperatives > 1 ? 's' : '' }}</span></div>
+        <div><strong>{{ r.tontines + r.cooperatives + r.epargnes }}</strong><span>groupe{{ r.tontines + r.cooperatives + r.epargnes > 1 ? 's' : '' }}</span></div>
         <div><strong>{{ fcfa(r.collecteMois) }}</strong><span>collectés ce mois</span></div>
         <div><strong [class.ko]="r.retards">{{ r.retards }}</strong><span>en retard</span></div>
       </div>
@@ -94,8 +94,9 @@ export class Accueil {
     const ids = this.service.ids();
     if (ids.length < 2) return null; // utile seulement avec plusieurs groupes
     const coops = ids.filter((id) => etatCooperative(this.service.journal(id))).length;
+    const epargnes = ids.filter((id) => etatEpargne(this.service.journal(id))).length;
     const tontines = ids.map((id) => this.service.etat(id)).filter((e) => e.groupe);
-    return resumeGroupes(tontines, coops);
+    return resumeGroupes(tontines, coops, undefined, epargnes);
   });
   session = computed(() => (this.service.version(), this.service.session()));
   groupes = computed(() => {
@@ -116,14 +117,19 @@ export class Accueil {
     if (confirm('Se déconnecter ? Les tontines restent sur ce téléphone.')) this.stockage.enregistrerSession(null);
   }
   exporter() {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([this.stockage.exporter()], { type: 'application/json' }));
-    a.download = `tontines-${new Date().toISOString().slice(0, 10)}.json`;
+    const url = URL.createObjectURL(new Blob([this.stockage.exporter()], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `tontines-${new Date().toISOString().slice(0, 10)}.json` });
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async importer(ev: Event) {
-    const f = (ev.target as HTMLInputElement).files?.[0];
+    const champ = ev.target as HTMLInputElement;
+    const f = champ.files?.[0];
     if (!f) return;
-    try { this.stockage.importer(await f.text()); } catch (e) { alert('Impossible de lire ce fichier : ' + (e as Error).message); }
+    try {
+      this.stockage.importer(await f.text());
+      this.avis.montrer('Copie restaurée : les groupes et l’historique ont été fusionnés');
+    } catch (e) { alert('Impossible de lire ce fichier : ' + (e as Error).message); }
+    champ.value = '';
   }
 }

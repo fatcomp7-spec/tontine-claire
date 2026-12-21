@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Frequence, NouvelEvenement, etatGroupe, evenement, nouvelId } from '../domaine/tontine';
-import { ApiService } from './api.service';
+import { ApiService, messageErreur } from './api.service';
 import { StockageService } from './stockage.service';
 
 /**
@@ -81,7 +81,7 @@ export class GroupesService {
       if (e instanceof HttpErrorResponse) {
         if (e.status === 401) this.stockage.enregistrerSession(null); // session expirée ou compte suspendu
         else if (e.status === 403) this.derniereErreur.set('Cette tontine est gérée par un autre compte trésorier.');
-        else if (e.status === 423 || e.status === 503) this.derniereErreur.set(e.error?.message ?? 'Envoi impossible pour le moment.');
+        else if (e.status !== 0) this.derniereErreur.set(messageErreur(e)); // 423/503 maintenance, 400 événement refusé…
       }
     } finally {
       this.enCours.delete(gid);
